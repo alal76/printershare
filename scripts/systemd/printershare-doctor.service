@@ -1,0 +1,11 @@
+[Unit]
+Description=PrinterShare self-check and self-repair (printer/scanner/pipeline)
+After=cups.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/printershare/portal.env
+EnvironmentFile=-/etc/printershare/doctor.env
+ExecStart=/usr/local/bin/printershare-doctor.sh
+TimeoutStartSec=600
+Nice=10

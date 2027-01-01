@@ -37,6 +37,11 @@ flock -n 9 || exit 0  # another run still in progress — skip this tick
 
 command -v lsusb >/dev/null 2>&1 || exit 0
 
+# Self-heal the ImageMagick policy on every tick (cheap grep; an
+# imagemagick security update can re-add the rule that breaks scan-to-PDF).
+[[ -x "$REPO_DIR/scripts/fix-imagemagick-policy.sh" ]] && \
+    "$REPO_DIR/scripts/fix-imagemagick-policy.sh" >/dev/null 2>&1 || true
+
 CURRENT="$(lsusb 2>/dev/null | grep -oE 'ID [0-9a-fA-F]{4}:[0-9a-fA-F]{4}' | sed 's/^ID //' | sort -u)"
 PREVIOUS=""
 [[ -f "$STATE_FILE" ]] && PREVIOUS="$(cat "$STATE_FILE")"

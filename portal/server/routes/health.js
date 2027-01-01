@@ -4,6 +4,7 @@
 const router = require('express').Router();
 const { execFile, spawnSync } = require('node:child_process');
 const { isNative, serviceRunning, serviceConfigured } = require('../lib/deployment');
+const { readDoctorStatus } = require('../lib/doctor-status');
 
 // In native mode, CUPS and scanservjs run on localhost; in Docker we
 // reach them via the compose network DNS / host.docker.internal.
@@ -138,7 +139,11 @@ router.get('/', async (_req, res) => {
     docsEnabled ? probe(`${PAPERLESS_INTERNAL}/api/`) : Promise.resolve({ ok: false, latency_ms: 0 }),
   ]);
 
+  // Printer / scanner presence + self-repair results from printershare-doctor
+  // (native installs). Listed first so the top-bar status dots show them.
+  const doctor = readDoctorStatus();
   const services = {
+    ...(doctor ? { printer: doctor.printer, scanner: doctor.scanner } : {}),
     cups:       { status: cups.ok       ? 'ok' : 'error', latency_ms: cups.latency_ms,      message: cups.message },
     'ipp-usb':  serviceStatus(serviceConfigured('ipp-usb'), serviceRunning('ipp-usb')),
     scanservjs: { status: scanservjs.ok ? 'ok' : 'error', latency_ms: scanservjs.latency_ms, message: scanservjs.message },
@@ -164,9 +169,10 @@ router.get('/', async (_req, res) => {
   const disk = checkDiskSpace();
 
   res.json({
-    status: hasError || disk?.status === 'critical' ? 'degraded' : 'ok',
+    status: hasError || disk?.status === 'critical' || doctor?.doctor.overall === 'fail' ? 'degraded' : 'ok',
     services,
     disk,
+    doctor: doctor?.doctor ?? null,
     timestamp: new Date().toISOString(),
   });
 });

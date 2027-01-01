@@ -392,6 +392,34 @@ procedure works before an actual failure.
 
 ## 11. Troubleshooting
 
+### Self-check and automatic repair (printershare-doctor)
+
+Native/LXC installs run `printershare-doctor.timer` every 2 minutes. It checks
+the whole print/scan chain, fixes what is safe to fix, and reports the rest:
+
+| Check | Detects | Automatic action |
+|---|---|---|
+| `printer_usb` | Printer switched off or disconnected (jobs waiting or not) | Reported (top bar shows **Printer off / disconnected**) |
+| `scanner_usb` | Scanner switched off or disconnected | Reported (top bar shows **Scanner unavailable**) |
+| `services` | cups / scanservjs / airsane / portal / nginx not running | Restart (never while a scan is running) |
+| `cups_queues` | Queue disabled by a backend error; job stuck > 15 min with the printer on | `cupsenable`/`cupsaccept`; restart CUPS |
+| `sane_config` | XML scanner config (e.g. Samsung `smfp.conf`) made unparsable | Trim the junk, keep `*.pre-doctor` backup |
+| `scanner_detect` | Scanner attached but not listed by SANE | Re-apply device quirks, re-check |
+| `scanner_busy` | Scanner stuck "Device busy" with no scan running | USB reset (max every 30 min); else asks you to power-cycle |
+| `pdf_pipeline` | ImageMagick policy blocking scan-to-PDF | Relax the two blocking rules |
+| `portal_download` | Scans (names with spaces) can't be downloaded | Restart portal once, else report |
+| `disk` | Scans filesystem ≥ 85 % / 95 % | Reported |
+
+```bash
+printershare-doctor.sh --dry-run --json      # run now, change nothing
+cat /var/lib/printershare/doctor.json        # last result (also in GET /api/v1/health → "doctor")
+journalctl -t printershare-doctor -n 50      # problems found and fixes applied
+```
+
+Optional alerts: put `PRINTERSHARE_ALERT_WEBHOOK=https://…` in
+`/etc/printershare/doctor.env` — the status JSON is POSTed whenever the state
+changes or a fix is applied (works with a Home Assistant webhook, ntfy, etc.).
+
 ### USB device not detected after boot
 
 ```bash

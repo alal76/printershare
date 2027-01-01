@@ -180,10 +180,30 @@ while read -r vid pid; do
     preferred=$(jq -r '.scan.sane_backend // empty' <<<"$rec")
     info "matched $key → $name"
 
+    # Repair XML-format backend configs (Samsung ULD smfp.conf) that earlier
+    # versions of this script broke by appending a plain "usb 0x.. 0x.." line
+    # after the closing XML tag: the backend then fails to parse its config
+    # and finds no scanner at all. Idempotent; keeps a one-off backup.
+    if [[ -n "$preferred" && -f "$SANE_DIR/${preferred}.conf" ]] \
+       && grep -qE "^[[:space:]]*<" "$SANE_DIR/${preferred}.conf" \
+       && grep -q "^# auto-configured by apply-device-quirks" "$SANE_DIR/${preferred}.conf"; then
+        if [[ "$APPLY_BLACKLIST" == "1" ]]; then
+            cp -n "$SANE_DIR/${preferred}.conf" "$SANE_DIR/${preferred}.conf.pre-quirks-repair" 2>/dev/null || true
+            sed -i -e '/^# auto-configured by apply-device-quirks/,/^usb 0x[0-9a-f]* 0x[0-9a-f]*$/d' \
+                "$SANE_DIR/${preferred}.conf"
+            info "repaired ${preferred}.conf (removed plain USB-ID lines appended to an XML config)"
+        else
+            info "would repair ${preferred}.conf (dry-run)"
+        fi
+    fi
+
     # Apply sane_usb_conf: add explicit USB ID to backend .conf for backends
-    # that do not auto-enumerate via libusb (e.g. smfp). Idempotent.
+    # that do not auto-enumerate via libusb. Idempotent. Skipped for XML-format
+    # configs (e.g. Samsung ULD smfp.conf), which match devices through their
+    # own model table — a plain "usb 0x.. 0x.." line makes them unparsable.
     if [[ "$(jq -r '.scan.sane_usb_conf // false' <<<"$rec")" == "true" \
-       && -n "$preferred" && -f "$SANE_DIR/${preferred}.conf" ]]; then
+       && -n "$preferred" && -f "$SANE_DIR/${preferred}.conf" ]] \
+       && ! grep -qE "^[[:space:]]*<" "$SANE_DIR/${preferred}.conf"; then
         if ! grep -q "0x${pid,,}" "$SANE_DIR/${preferred}.conf" 2>/dev/null; then
             if [[ "$APPLY_BLACKLIST" == "1" ]]; then
                 printf '\n# auto-configured by apply-device-quirks: %s\nusb 0x%s 0x%s\n' \

@@ -78,6 +78,18 @@ describe('GET /:filename', () => {
     }
   });
 
+  it('downloads a file named the way scanservjs names it (contains a space)', async () => {
+    const name = 'scan_2026-12-31 12.30.33.pdf';
+    const fp = path.join(scansDir, name);
+    fs.writeFileSync(fp, 'pdfcontent');
+    try {
+      const res = await request(makeApp()).get('/' + encodeURIComponent(name));
+      expect(res.status).toBe(200);
+    } finally {
+      fs.unlinkSync(fp);
+    }
+  });
+
   it('returns 404 for missing file', async () => {
     const res = await request(makeApp()).get('/missing.pdf');
     expect(res.status).toBe(404);
@@ -94,6 +106,15 @@ describe('DELETE /:filename', () => {
     const fp = path.join(scansDir, 'del.pdf');
     fs.writeFileSync(fp, 'data');
     const res = await request(makeApp()).delete('/del.pdf');
+    expect([200, 204]).toContain(res.status);
+    expect(fs.existsSync(fp)).toBe(false);
+  });
+
+  it('deletes a file whose name contains a space', async () => {
+    const name = 'scan_2026-12-31 12.30.33.pdf';
+    const fp = path.join(scansDir, name);
+    fs.writeFileSync(fp, 'data');
+    const res = await request(makeApp()).delete('/' + encodeURIComponent(name));
     expect([200, 204]).toContain(res.status);
     expect(fs.existsSync(fp)).toBe(false);
   });

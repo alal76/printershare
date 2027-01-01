@@ -33,6 +33,8 @@ apt-get install -y --no-install-recommends \
 
 info "Installing SANE..."
 apt-get install -y --no-install-recommends sane-utils libsane-dev imagemagick
+# scanservjs PDF output needs ImageMagick's "@file" input + PDF coder
+bash "$(dirname "$0")/fix-imagemagick-policy.sh"
 
 info "Installing Samba..."
 apt-get install -y --no-install-recommends samba samba-common-bin
@@ -229,6 +231,29 @@ ln -sf /etc/nginx/sites-available/printershare /etc/nginx/sites-enabled/printers
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl enable --now nginx && systemctl reload nginx
+
+# ── Self-check / self-repair (printershare-doctor) ───────────────────────────
+# Every 2 min: detects printer/scanner switched off or disconnected, disabled
+# CUPS queues, stuck jobs, broken SANE XML configs, scanner stuck "busy",
+# ImageMagick policy blocking scan-to-PDF, portal download failures, crashed
+# services — fixes what is safe to fix and reports the rest to the portal
+# (/api/v1/health → top bar) and journald. Optional alert webhook:
+#   echo 'PRINTERSHARE_ALERT_WEBHOOK=https://…' > /etc/printershare/doctor.env
+info "Installing printershare-doctor self-check timer..."
+install -o root -g root -m 755 \
+    "$(dirname "$0")/printershare-doctor.sh" \
+    /usr/local/bin/printershare-doctor.sh
+install -o root -g root -m 644 \
+    "$(dirname "$0")/systemd/printershare-doctor.service" \
+    /etc/systemd/system/printershare-doctor.service
+install -o root -g root -m 644 \
+    "$(dirname "$0")/systemd/printershare-doctor.timer" \
+    /etc/systemd/system/printershare-doctor.timer
+systemctl daemon-reload
+mkdir -p /etc/printershare
+grep -qs '^PRINTERSHARE_REPO_DIR=' /etc/printershare/doctor.env || \
+    echo "PRINTERSHARE_REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)" >> /etc/printershare/doctor.env
+systemctl enable --now printershare-doctor.timer
 
 # ── Scanservjs systemd service ────────────────────────────────────────────
 info "Creating scanservjs service..."
