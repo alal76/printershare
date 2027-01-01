@@ -12,9 +12,22 @@ function setRuntimeAuth(enabled) {
 }
 const AUTH_USER = process.env.PORTAL_USER || 'admin';
 const DEFAULT_PASS = 'changeme';
+
+// Session tokens are HMAC-signed with PORTAL_SECRET. A missing secret or a
+// placeholder ("changeme…", as older .env.example files shipped) is public
+// knowledge and would let anyone forge a session, so in that case use a random
+// per-process secret instead (sessions then don't survive a restart) and warn.
+const ENV_SECRET = process.env.PORTAL_SECRET || '';
+const WEAK_SECRET = ENV_SECRET.length < 16 || /^changeme/i.test(ENV_SECRET);
+if (WEAK_SECRET) {
+  console.warn('[auth] PORTAL_SECRET is missing or a placeholder — using a random secret for this run. ' +
+    'Set PORTAL_SECRET to a long random value (e.g. `openssl rand -hex 32`) so logins survive restarts.');
+}
+const AUTH_SECRET = WEAK_SECRET ? crypto.randomBytes(32).toString('hex') : ENV_SECRET;
 // Runtime-mutable so a change-password call takes effect without a restart.
-let AUTH_PASS = process.env.PORTAL_PASS || process.env.PORTAL_SECRET || DEFAULT_PASS;
-const AUTH_SECRET = process.env.PORTAL_SECRET || 'changeme-portal-secret';
+// Legacy fallback to a strong PORTAL_SECRET is kept; a placeholder secret is
+// never used as a password — the factory default applies, which forces a change.
+let AUTH_PASS = process.env.PORTAL_PASS || (WEAK_SECRET ? DEFAULT_PASS : ENV_SECRET);
 
 /** Returns true if the password is still the factory default. */
 function isDefaultPassword() {

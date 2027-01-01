@@ -29,8 +29,11 @@ setup: ## Create .env from template and host scan directory
 	@echo "==> Creating scan directory $(SCANS_DIR) ..."
 	sudo mkdir -p $(SCANS_DIR) && sudo chmod 777 $(SCANS_DIR)
 	@if [ ! -f .env ]; then \
-	    cp .env.example .env; \
-	    echo "==> .env created — edit it, then run: make build start"; \
+	    sed -e "s|^PORTAL_SECRET=.*|PORTAL_SECRET=$$(openssl rand -hex 32)|" \
+	        -e "s|^PAPERLESS_SECRET_KEY=.*|PAPERLESS_SECRET_KEY=$$(openssl rand -hex 32)|" \
+	        -e "s|^PAPERLESS_DB_PASS=.*|PAPERLESS_DB_PASS=$$(openssl rand -hex 24)|" \
+	        .env.example > .env; \
+	    echo "==> .env created with random secrets — set the passwords in it, then run: make build start"; \
 	else \
 	    echo "==> .env already exists"; \
 	fi
