@@ -153,7 +153,12 @@ check_printer_network() {  # queues pointing at a network printer: is its port r
         [[ -z "$host" ]] && continue
         port="$(sed -nE 's#^[a-z]+://([^/:@]+@)?(\[[^]]+\]|[^/:]+):([0-9]+).*#\3#p' <<<"$uri")"
         [[ -z "$port" ]] && case "$uri" in ipp*) port=631 ;; http:*) port=80 ;; https:*) port=443 ;; socket:*) port=9100 ;; lpd:*) port=515 ;; esac
-        if timeout 4 bash -c "exec 3<>/dev/tcp/${host//[\[\]]/}/$port" 2>/dev/null; then up=$((up+1)); else down+=("$q ($host:$port)"); fi
+        host="${host//[\[\]]/}"
+        # Queue URIs come from admins / the portal: accept only plain host names
+        # or IPs and pass them as arguments — never interpolate into a shell string.
+        if [[ ! "$host" =~ ^[A-Za-z0-9._:-]+$ || ! "$port" =~ ^[0-9]{1,5}$ ]]; then down+=("$q (unparsable URI)"); continue; fi
+        if python3 -c 'import socket,sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=4).close()' "$host" "$port" 2>/dev/null
+        then up=$((up+1)); else down+=("$q ($host:$port)"); fi
     done < <(lpstat -v 2>/dev/null | grep -E ': (ipps?|https?|socket|lpd)://' | grep -vE '://(localhost|127\.0\.0\.1)[:/]')
     if [[ ${#down[@]} -gt 0 ]]; then record printer_network offline "network printer switched off or unreachable: ${down[*]}"
     elif [[ "$up" -gt 0 ]]; then record printer_network ok "$up network printer(s) reachable"
@@ -278,7 +283,8 @@ check_scanner_busy() {
 # ---------------------------------------------------------------- scan → PDF
 check_pdf_pipeline() {
     command -v convert >/dev/null || { record pdf_pipeline skip "ImageMagick not installed"; return; }
-    local changed="" d; d="$(mktemp -d)"; chmod 777 "$d"
+    local changed="" d; d="$(mktemp -d)"
+    if id scanservjs >/dev/null 2>&1; then chown scanservjs "$d"; fi   # private dir owned by the test user (no 0777)
     if [[ -x "$REPO_DIR/scripts/fix-imagemagick-policy.sh" && "$DRY" == 0 ]]; then
         changed="$("$REPO_DIR/scripts/fix-imagemagick-policy.sh" 2>/dev/null)"
     fi
