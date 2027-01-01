@@ -9,8 +9,10 @@
 #
 #   services        cups / scanservjs / airsane / portal / nginx not running
 #                   (airsane segfaults on start now and then)   → restart
-#   printer_usb     jobs queued but no USB printer attached (cable pulled,
-#                   printer off)                                → report only
+#   printer_usb     USB printer switched off / cable pulled (any make: USB
+#                   printer class 07)                           → report
+#   printer_network network printer queue unreachable           → report
+#   scanner_usb     USB scanner switched off / disconnected     → report
 #   cups_queues     queue disabled/paused by a backend error    → cupsenable
 #                   job stuck > STUCK_MIN while printer present → restart cups
 #   sane_config     XML backend config (Samsung smfp.conf) made unparsable
@@ -100,53 +102,62 @@ check_services() {
 }
 
 # ---------------------------------------------------------------- USB helpers
-usb_ids()          { lsusb 2>/dev/null | grep -oE 'ID [0-9a-fA-F]{4}:[0-9a-fA-F]{4}' | cut -c4- | tr 'A-F' 'a-f' | sort -u; }
+# Everything here is vendor-neutral: USB printer class 07 for printers,
+# `sane-find-scanner` / `scanimage -L` for scanners. The device-quirks
+# catalogue is only used as an extra hint when it knows the device.
+usb_ids() { lsusb 2>/dev/null | grep -oE 'ID [0-9a-fA-F]{4}:[0-9a-fA-F]{4}' | cut -c4- | tr 'A-F' 'a-f' | sort -u; }
 usb_printer_present() {
-    # any attached device with a USB printer-class (07) interface, or any device in the quirks catalogue
-    lsusb -v 2>/dev/null | grep -qE 'bInterfaceClass +7 ' && return 0
+    lsusb -v 2>/dev/null | grep -qE 'bInterfaceClass +7 ' && return 0          # USB printer class
     [[ -f "$QUIRKS_JSON" ]] || return 1
-    local id; for id in $(usb_ids); do jq -e --arg id "$id" '.devices[$id]' "$QUIRKS_JSON" >/dev/null 2>&1 && return 0; done
+    local id; for id in $(usb_ids); do jq -e --arg id "$id" '.devices[$id].print' "$QUIRKS_JSON" >/dev/null 2>&1 && return 0; done
     return 1
 }
-catalogue_scanners() {  # "vid:pid name" for attached devices the catalogue says can scan
-    [[ -f "$QUIRKS_JSON" ]] || return 0
-    local id; for id in $(usb_ids); do
-        jq -r --arg id "$id" '.devices[$id] | select(. != null and .scan != null and (.scan.sane_backend // "") != "") | "\($id) \(.name)"' "$QUIRKS_JSON" 2>/dev/null
-    done
+usb_scanner_ids() {  # vid:pid of attached USB devices SANE considers possible scanners (+ catalogued scanners)
+    { command -v sane-find-scanner >/dev/null && timeout 30 sane-find-scanner -q 2>/dev/null \
+        | sed -nE 's/.*vendor=0x([0-9a-fA-F]{4}).*product=0x([0-9a-fA-F]{4}).*/\1:\2/p'
+      [[ -f "$QUIRKS_JSON" ]] && for id in $(usb_ids); do
+        jq -e --arg id "$id" '(.devices[$id].scan.sane_backend // "") != ""' "$QUIRKS_JSON" >/dev/null 2>&1 && echo "$id"; done
+    } | tr 'A-F' 'a-f' | sort -u
+}
+dev_name() {  # friendly name for vid:pid: catalogue → lsusb description → id
+    local n=""; [[ -f "$QUIRKS_JSON" ]] && n="$(jq -r --arg id "$1" '.devices[$id].name // empty' "$QUIRKS_JSON" 2>/dev/null)"
+    [[ -z "$n" ]] && n="$(lsusb -d "$1" 2>/dev/null | head -1 | sed -E 's/.*ID [0-9a-f:]+ //')"
+    echo "${n:-$1}"
+}
+SANE_LIST=""
+sane_list()   { SANE_LIST="$(timeout 90 scanimage -L 2>/dev/null || true)"; }
+local_sane_devices() {  # SANE device names that are local hardware (not eSCL/AirScan/network re-exports)
+    grep -oE "device \`[^']+'" <<<"$SANE_LIST" | sed -E "s/^device \`//; s/'$//" \
+        | grep -viE '^(airscan|escl|net|airsane):' || true
 }
 
-# ---------------------------------------------------------------- printer / CUPS
-KNOWN_SCANNERS="$STATE_DIR/doctor-known-scanners.txt"   # catalogued scanners seen attached before
+# ---------------------------------------------------------------- printers
+KNOWN_SCANNERS="$STATE_DIR/doctor-known-scanners.txt"   # USB scanners confirmed by SANE earlier
 usb_queues() { lpstat -v 2>/dev/null | sed -n 's/^device for \([^:]*\): usb:.*/\1/p'; }
 check_printer_usb() {
     local queued queues; queued="$(lpstat -o 2>/dev/null | wc -l)"; queues="$(usb_queues | paste -sd, -)"
-    if usb_printer_present; then record printer_usb ok "USB printer attached${queues:+ (queue: $queues)}"
+    if [[ -z "$queues" ]]; then record printer_usb ok "no USB printer queue configured"
+    elif usb_printer_present; then record printer_usb ok "USB printer attached (queue: $queues)"
     elif [[ "$queued" -gt 0 ]]; then
         record printer_usb fail "printer switched off or disconnected — $queued job(s) waiting; switch it on / check the USB cable"
-    elif [[ -n "$queues" ]]; then
+    else
         record printer_usb offline "printer switched off or disconnected (queue $queues) — jobs will wait until it is back"
-    else record printer_usb ok "no USB printer configured"; fi
+    fi
 }
 
-expected_scanners_from_queues() {  # catalogue ids whose print.uri_hint matches a CUPS usb queue and that can scan
-    [[ -f "$QUIRKS_JSON" ]] || return 0
-    local uris; uris="$(lpstat -v 2>/dev/null | grep -oE 'usb://[^ ]+' | sed 's/?.*//')"
-    [[ -z "$uris" ]] && return 0
-    jq -r --arg u "$uris" '($u | split("\n")) as $us | .devices | to_entries[]
-        | select((.value.scan.sane_backend // "") != "" and (.value.print.uri_hint // "") != "")
-        | select(.value.print.uri_hint as $h | $us | index($h)) | .key' "$QUIRKS_JSON" 2>/dev/null
-}
-check_scanner_presence() {
-    local attached; attached="$(catalogue_scanners)"
-    if [[ -n "$attached" ]]; then
-        [[ "$DRY" == 0 ]] && { cat "$KNOWN_SCANNERS" 2>/dev/null; cut -d' ' -f1 <<<"$attached"; } | sort -u > "$KNOWN_SCANNERS.tmp" && mv "$KNOWN_SCANNERS.tmp" "$KNOWN_SCANNERS"
-        record scanner_usb ok "scanner attached: $(cut -d' ' -f2- <<<"$attached" | paste -sd, -)"
-    elif [[ -s "$KNOWN_SCANNERS" ]] || [[ -n "$(expected_scanners_from_queues)" ]]; then
-        { cat "$KNOWN_SCANNERS" 2>/dev/null; expected_scanners_from_queues; } | sort -u > "$STATE_DIR/.ks" && [[ "$DRY" == 0 ]] && mv "$STATE_DIR/.ks" "$KNOWN_SCANNERS"
-        [[ -f "$STATE_DIR/.ks" ]] && { KNOWN_SCANNERS="$STATE_DIR/.ks"; }
-        local names; names="$(while read -r id; do jq -r --arg id "$id" '.devices[$id].name // $id' "$QUIRKS_JSON" 2>/dev/null; done < "$KNOWN_SCANNERS" | paste -sd, -)"
-        record scanner_usb offline "scanner unavailable — ${names:-scanner} switched off or disconnected"
-    else record scanner_usb ok "no USB scanner configured"; fi
+check_printer_network() {  # queues pointing at a network printer: is its port reachable?
+    local line q uri host port down=() up=0
+    while read -r line; do
+        q="$(sed -E 's/^device for ([^:]+): .*/\1/' <<<"$line")"; uri="${line#*: }"
+        host="$(sed -nE 's#^(ipps?|https?|socket|lpd)://([^/:@]+@)?(\[[^]]+\]|[^/:]+)(:([0-9]+))?.*#\3#p' <<<"$uri")"
+        [[ -z "$host" ]] && continue
+        port="$(sed -nE 's#^[a-z]+://([^/:@]+@)?(\[[^]]+\]|[^/:]+):([0-9]+).*#\3#p' <<<"$uri")"
+        [[ -z "$port" ]] && case "$uri" in ipp*) port=631 ;; http:*) port=80 ;; https:*) port=443 ;; socket:*) port=9100 ;; lpd:*) port=515 ;; esac
+        if timeout 4 bash -c "exec 3<>/dev/tcp/${host//[\[\]]/}/$port" 2>/dev/null; then up=$((up+1)); else down+=("$q ($host:$port)"); fi
+    done < <(lpstat -v 2>/dev/null | grep -E ': (ipps?|https?|socket|lpd)://' | grep -vE '://(localhost|127\.0\.0\.1)[:/]')
+    if [[ ${#down[@]} -gt 0 ]]; then record printer_network offline "network printer switched off or unreachable: ${down[*]}"
+    elif [[ "$up" -gt 0 ]]; then record printer_network ok "$up network printer(s) reachable"
+    else record printer_network skip "no network printer queues"; fi
 }
 
 check_cups_queues() {
@@ -198,50 +209,70 @@ PY
     else record sane_config ok "SANE XML configs parse"; fi
 }
 
-SANE_LIST=""
-sane_list() { SANE_LIST="$(timeout 90 scanimage -L 2>/dev/null || true)"; }
-check_scanner_detect() {
-    local want; want="$(catalogue_scanners)"
-    [[ -z "$want" ]] && { record scanner_detect skip "no scanner attached"; return; }
-    if scan_running; then record scanner_detect skip "scan in progress"; return; fi
-    local id vid pid missing=()
-    sane_list
-    while read -r id _; do
-        vid="${id%%:*}"; pid="${id##*:}"
-        grep -qiE "$vid.?$pid|0x$vid.*0x$pid" <<<"$SANE_LIST" || grep -qi "$(jq -r --arg id "$id" '.devices[$id].name' "$QUIRKS_JSON" | cut -d' ' -f2)" <<<"$SANE_LIST" || missing+=("$id")
-    done <<<"$want"
-    [[ ${#missing[@]} -eq 0 ]] && { record scanner_detect ok "SANE sees the attached scanner"; return; }
-    if [[ -x "$REPO_DIR/scripts/apply-device-quirks.sh" ]] && [[ "$DRY" == 0 ]]; then
-        "$REPO_DIR/scripts/apply-device-quirks.sh" >/dev/null 2>&1 || true
-        sane_list
-        local still=(); for id in "${missing[@]}"; do grep -qiE "${id%%:*}.?${id##*:}" <<<"$SANE_LIST" || still+=("$id"); done
-        [[ ${#still[@]} -eq 0 ]] && { record scanner_detect fixed "re-applied device quirks; SANE now sees ${missing[*]}"; return; }
-    fi
-    record scanner_detect fail "USB scanner ${missing[*]} attached but SANE does not list it"
+# ---------------------------------------------------------------- scanners
+expected_scanners_from_queues() {  # catalogue: a USB print queue for a device that can also scan
+    [[ -f "$QUIRKS_JSON" ]] || return 0
+    local uris; uris="$(lpstat -v 2>/dev/null | grep -oE 'usb://[^ ]+' | sed 's/?.*//')"
+    [[ -z "$uris" ]] && return 0
+    jq -r --arg u "$uris" '($u | split("\n")) as $us | .devices | to_entries[]
+        | select((.value.scan.sane_backend // "") != "" and (.value.print.uri_hint // "") != "")
+        | select(.value.print.uri_hint as $h | $us | index($h)) | .key' "$QUIRKS_JSON" 2>/dev/null
+}
+check_scanner_presence() {
+    local attached known expected
+    attached="$(usb_scanner_ids)"
+    known="$(cat "$KNOWN_SCANNERS" 2>/dev/null)"
+    expected="$(printf '%s\n%s\n' "$known" "$(expected_scanners_from_queues)" | sed '/^$/d' | sort -u)"
+    if [[ -n "$attached" ]]; then
+        record scanner_usb ok "scanner attached: $(for i in $attached; do dev_name "$i"; done | paste -sd, -)"
+    elif [[ -n "$expected" ]]; then
+        record scanner_usb offline "scanner unavailable — $(for i in $expected; do dev_name "$i"; done | paste -sd, -) switched off or disconnected"
+    else record scanner_usb ok "no USB scanner configured"; fi
 }
 
-usb_reset() {  # usb_reset vid:pid → USBDEVFS_RESET on its /dev/bus/usb node
-    local line bus dev
-    line="$(lsusb -d "$1" 2>/dev/null | head -1)"; [[ -z "$line" ]] && return 1
-    bus="$(awk '{print $2}' <<<"$line")"; dev="$(awk '{print $4}' <<<"$line" | tr -d :)"
-    python3 -c 'import fcntl,os,sys; fd=os.open(sys.argv[1], os.O_WRONLY); fcntl.ioctl(fd, 21780, 0); os.close(fd)' "/dev/bus/usb/$bus/$dev"
+check_scanner_detect() {
+    local attached; attached="$(usb_scanner_ids)"
+    [[ -z "$attached" ]] && { record scanner_detect skip "no USB scanner attached"; return; }
+    if scan_running; then record scanner_detect skip "scan in progress"; return; fi
+    sane_list
+    if [[ -n "$(local_sane_devices)" ]]; then
+        # remember which USB devices are real scanners, so "switched off" can be reported later
+        [[ "$DRY" == 0 ]] && { cat "$KNOWN_SCANNERS" 2>/dev/null; echo "$attached"; } | sed '/^$/d' | sort -u > "$KNOWN_SCANNERS.tmp" && mv "$KNOWN_SCANNERS.tmp" "$KNOWN_SCANNERS"
+        record scanner_detect ok "SANE lists: $(local_sane_devices | paste -sd, -)"; return
+    fi
+    if [[ -x "$REPO_DIR/scripts/apply-device-quirks.sh" && "$DRY" == 0 ]]; then
+        "$REPO_DIR/scripts/apply-device-quirks.sh" >/dev/null 2>&1 || true
+        sane_list
+        [[ -n "$(local_sane_devices)" ]] && { record scanner_detect fixed "re-applied device quirks; SANE now lists $(local_sane_devices | paste -sd, -)"; return; }
+    fi
+    record scanner_detect fail "USB scanner attached ($(for i in $attached; do dev_name "$i"; done | paste -sd, -)) but no SANE backend lists it — driver missing or misconfigured"
+}
+
+usb_reset_node() { python3 -c 'import fcntl,os,sys; fd=os.open(sys.argv[1], os.O_WRONLY); fcntl.ioctl(fd, 21780, 0); os.close(fd)' "$1"; }  # USBDEVFS_RESET
+usb_node_for_id() { local l; l="$(lsusb -d "$1" 2>/dev/null | head -1)"; [[ -n "$l" ]] && printf '/dev/bus/usb/%s/%s\n' "$(awk '{print $2}' <<<"$l")" "$(awk '{print $4}' <<<"$l" | tr -d :)"; }
+reset_target() {  # /dev/bus/usb node for a SANE device name, across backend naming styles
+    local dev="$1" id bus num
+    id="$(grep -oiE 'usb;[0-9a-f]{4};[0-9a-f]{4}' <<<"$dev" | cut -d';' -f2- | tr ';' ':')"          # smfp/xerox_mfp style
+    [[ -n "$id" ]] && { usb_node_for_id "$id"; return; }
+    if [[ "$dev" =~ libusb:([0-9]{3}):([0-9]{3}) ]]; then bus="${BASH_REMATCH[1]}"; num="${BASH_REMATCH[2]}"   # epson2/genesys/… style
+        echo "/dev/bus/usb/$bus/$num"; return; fi
+    local ids; ids="$(usb_scanner_ids)"                                                              # single attached scanner
+    [[ "$(wc -l <<<"$ids")" == 1 && -n "$ids" ]] && usb_node_for_id "$ids"
 }
 check_scanner_busy() {
-    [[ -z "$SANE_LIST" ]] && { record scanner_busy skip "no scanner listed"; return; }
     if scan_running; then record scanner_busy skip "scan in progress"; return; fi
-    local dev out; dev="$(grep -oE "device \`[^']+'" <<<"$SANE_LIST" | grep -v airscan | head -1 | sed -E "s/device \`//; s/'$//")"
-    [[ -z "$dev" ]] && { record scanner_busy skip "no local SANE device"; return; }
+    local dev out; dev="$(local_sane_devices | head -1)"
+    [[ -z "$dev" ]] && { record scanner_busy skip "no local scanner listed"; return; }
     out="$(timeout 60 scanimage -d "$dev" -A 2>&1 >/dev/null || true)"
     grep -qi "busy" <<<"$out" || { record scanner_busy ok "scanner responds"; return; }
-    local now last id; now=$(date +%s); last=$(cat "$RESET_STAMP" 2>/dev/null || echo 0)
-    id="$(grep -oE 'usb;[0-9a-fA-F]{4};[0-9a-fA-F]{4}' <<<"$dev" | cut -d';' -f2- | tr ';' ':')"
-    if [[ -n "$id" ]] && (( now - last > USB_RESET_COOLDOWN_S )) && [[ "$DRY" == 0 ]]; then
+    local now last node; now=$(date +%s); last=$(cat "$RESET_STAMP" 2>/dev/null || echo 0); node="$(reset_target "$dev")"
+    if [[ -n "$node" ]] && (( now - last > USB_RESET_COOLDOWN_S )) && [[ "$DRY" == 0 ]]; then
         echo "$now" > "$RESET_STAMP"
-        usb_reset "$id" && sleep 8
+        usb_reset_node "$node" && sleep 8
         out="$(timeout 60 scanimage -d "$dev" -A 2>&1 >/dev/null || true)"
         grep -qi "busy" <<<"$out" || { record scanner_busy fixed "scanner was stuck busy; USB reset cleared it"; return; }
     fi
-    record scanner_busy fail "scanner stuck 'Device busy' with no scan running — switch the printer off for 10 s and on again"
+    record scanner_busy fail "scanner stuck 'Device busy' with no scan running — switch the scanner/printer off for 10 s and on again"
 }
 
 # ---------------------------------------------------------------- scan → PDF
@@ -288,6 +319,7 @@ check_disk() {
 # ---------------------------------------------------------------- run
 check_services
 check_printer_usb
+check_printer_network
 check_scanner_presence
 check_cups_queues
 check_sane_config
@@ -314,9 +346,12 @@ def dev(cid):
     c = devices.get(cid)
     if not c or c["status"] in ("skip",): return {"status": "unknown", "message": ""}
     st = {"ok": "online", "fixed": "online", "offline": "offline", "fail": "offline" if "switched off" in c["message"] else "error", "warn": "error"}[c["status"]]
-    if c["status"] == "ok" and c["message"].startswith("no USB"): st = "not_configured"
+    if c["status"] == "ok" and c["message"].startswith("no "): st = "not_configured"
     return {"status": st, "message": c["message"]}
-print(json.dumps({"overall": overall, "printer": dev("printer_usb"), "scanner": dev("scanner_usb"), "dry_run": '"$DRY"' == 1, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+pu, pn = dev("printer_usb"), dev("printer_network")
+printer = pn if pn["status"] == "offline" and pu["status"] in ("not_configured", "online", "unknown") else pu
+if printer["status"] == "not_configured" and pn["status"] == "online": printer = pn
+print(json.dumps({"overall": overall, "printer": printer, "scanner": dev("scanner_usb"), "dry_run": '"$DRY"' == 1, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                   "fixes_applied": [c["id"] for c in checks if c["status"] == "fixed"], "checks": checks}, indent=1))
 ')"
 [[ "$DRY" == 0 ]] && { printf '%s\n' "$JSON" > "$STATUS_FILE.tmp" && mv "$STATUS_FILE.tmp" "$STATUS_FILE"; }

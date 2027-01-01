@@ -23,3 +23,7 @@ SPECS.md.bak
 SPECS-UX-ARCH.md
 REVIEW.md
 
+
+# editor / IDE local settings
+.vscode/
+.sonarlint/
