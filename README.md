@@ -21,6 +21,7 @@ for scanning, job management, and configuration.
 | 🌐 **Remote access** | Tailscale VPN (browser login or auth key) + Cloudflare Tunnel (optional) |
 | 📱 **Mobile-first PWA** | Vue 3 progressive web app with bottom navigation |
 | 🔧 **Device quirks catalogue** | JSON-driven per-device driver/SANE-backend fix table |
+| 🩺 **Self-check & auto-repair** | `printershare-doctor` runs every 2 min: reports printer/scanner switched off or disconnected, and repairs disabled queues, stuck jobs, broken scanner configs, a wedged scanner, scan-to-PDF policy and crashed services |
 | 🔌 **USB hotplug detection** | Polls for USB changes every 20s and installs matching drivers automatically — no re-run of the installer needed |
 | 🖨️ **Default printer/scanner** | Explicit "set as default" for both, instead of last-added-wins |
 | 🔍 **Driver catalogue search** | Searches the ~14k installed PPDs (foomatic-db + gutenprint + hplip) for printers without driverless support |

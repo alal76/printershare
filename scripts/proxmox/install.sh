@@ -243,6 +243,26 @@ install -o root -g root -m 644 \
 systemctl daemon-reload
 systemctl enable --now printershare-hotplug.timer
 
+# ── Self-check / self-repair (printershare-doctor) ───────────────────────────
+# Every 2 min: detects printer/scanner switched off or disconnected, disabled
+# CUPS queues, stuck jobs, broken SANE XML configs, scanner stuck "busy",
+# ImageMagick policy blocking scan-to-PDF, portal download failures, crashed
+# services — fixes what is safe to fix and reports the rest to the portal
+# (/api/v1/health → top bar) and journald. Optional alert webhook:
+#   echo 'PRINTERSHARE_ALERT_WEBHOOK=https://…' > /etc/printershare/doctor.env
+info "Installing printershare-doctor self-check timer..."
+install -o root -g root -m 755 \
+    "$REPO_DIR/scripts/printershare-doctor.sh" \
+    /usr/local/bin/printershare-doctor.sh
+install -o root -g root -m 644 \
+    "$REPO_DIR/scripts/systemd/printershare-doctor.service" \
+    /etc/systemd/system/printershare-doctor.service
+install -o root -g root -m 644 \
+    "$REPO_DIR/scripts/systemd/printershare-doctor.timer" \
+    /etc/systemd/system/printershare-doctor.timer
+systemctl daemon-reload
+systemctl enable --now printershare-doctor.timer
+
 # ── Scan retention purge ─────────────────────────────────────────────────
 # Daily timer that deletes scan files older than SCANS_RETENTION_DAYS
 # (default 14, configurable from the portal's Settings page).
@@ -422,6 +442,10 @@ if [[ -f /etc/systemd/system/scanservjs.service ]] && \
     rm -f /etc/systemd/system/scanservjs.service
     systemctl daemon-reload
 fi
+
+# scanservjs builds PDFs with `convert @- …`; Debian's ImageMagick policy
+# blocks that ("@*" path rule / PDF coder) — relax just those two rules.
+bash "$REPO_DIR/scripts/fix-imagemagick-policy.sh"
 
 # ── AirSane (eSCL / AirScan bridge for SANE scanners) ───────────────────────
 # Exposes /etc/sane.d backends as Apple AirScan / Mopria eSCL endpoints with

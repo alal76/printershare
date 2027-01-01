@@ -6,11 +6,18 @@
     </h1>
 
     <div class="flex items-center gap-2">
+      <!-- Printer / scanner switched off or disconnected (from printershare-doctor) -->
+      <span
+        v-for="d in offlineDevices"
+        :key="d.key"
+        class="hidden sm:inline text-xs text-yellow-700 bg-yellow-50 border border-yellow-200 rounded px-2 py-0.5"
+        :title="d.message"
+      >{{ d.label }}</span>
       <!-- Service status dots -->
       <div
         v-for="(svc, key) in topServices"
         :key="key"
-        :title="String(key)"
+        :title="svc.message ? `${String(key)}: ${svc.message}` : String(key)"
         class="w-2 h-2 rounded-full"
         :class="dotClass(svc.status)"
       ></div>
@@ -62,6 +69,14 @@ const currentTitle = computed(() => routeTitles[route.path] ?? 'PrinterShare')
 const topServices = computed(() => {
   const svcs = system.health?.services ?? {}
   return Object.fromEntries(Object.entries(svcs).slice(0, 5))
+})
+
+const offlineDevices = computed(() => {
+  const svcs = system.health?.services ?? {}
+  const labels: Record<string, string> = { printer: 'Printer off / disconnected', scanner: 'Scanner unavailable' }
+  return (['printer', 'scanner'] as const)
+    .filter(k => svcs[k]?.status === 'offline')
+    .map(k => ({ key: k, label: labels[k], message: svcs[k]?.message ?? '' }))
 })
 
 function dotClass(status: string) {

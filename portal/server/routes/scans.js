@@ -17,8 +17,11 @@ const SCANSERVJS_URL = process.env.SCANSERVJS_URL || (isNative() ? 'http://127.0
 const MAX_PREVIEW = 100; // max files to list
 
 /** Safe basename — strip any path traversal */
+// Spaces are allowed: scanservjs names its output "scan_YYYY-MM-DD HH.MM.SS.pdf",
+// so mapping them to "_" made every download/delete of a real scan 404.
+// path.basename() already strips any directory component (no traversal).
 function safeName(name) {
-  return path.basename(name).replaceAll(/[^a-zA-Z0-9._-]/g, '_');
+  return path.basename(name).replaceAll(/[^a-zA-Z0-9._ -]/g, '_');
 }
 
 // GET /api/v1/scans/context — return scanner device capabilities from scanservjs

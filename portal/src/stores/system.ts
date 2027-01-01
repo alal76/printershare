@@ -14,10 +14,20 @@ interface DiskHealth {
   status:       'ok' | 'warning' | 'critical'
 }
 
+interface DoctorCheck { id: string; status: string; message: string }
+interface DoctorHealth {
+  overall: string
+  checked_at: string | null
+  stale: boolean
+  fixes_applied: string[]
+  problems: DoctorCheck[]
+}
+
 interface HealthData {
   status: string
   services: Record<string, ServiceHealth>
   disk?: DiskHealth | null
+  doctor?: DoctorHealth | null
   timestamp: string
 }
 
