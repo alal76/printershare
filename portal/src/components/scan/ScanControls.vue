@@ -135,6 +135,38 @@
       </span>
     </div>
 
+    <!-- Double-sided with a single-sided feeder (PDF + ADF, idle only) -->
+    <div
+      v-if="isPdf && opts.source === 'ADF' && batchState === 'idle'"
+      class="flex items-center gap-2 py-1"
+    >
+      <input
+        id="duplex"
+        v-model="duplex"
+        type="checkbox"
+        class="rounded border-gray-300"
+      />
+      <label
+        for="duplex"
+        class="text-sm text-gray-700 cursor-pointer select-none"
+      >Double-sided (feeder scans one side)</label>
+      <span class="text-xs text-gray-400">(scan fronts, flip the stack, scan backs)</span>
+    </div>
+
+    <DuplexScan
+      v-if="duplexActive"
+      :request="scanRequest"
+      :processing="processing"
+      @done="duplexActive = false; duplex = false"
+    />
+
+    <!-- Post-processing (PDF only) -->
+    <ProcessingOptions
+      v-if="batchState === 'idle' && !duplexActive"
+      v-model="processing"
+      :disabled="!isPdf"
+    />
+
     <!-- Batch progress panel -->
     <div
       v-if="batchState !== 'idle'"
@@ -220,14 +252,14 @@
 
     <!-- Primary scan button (idle mode) -->
     <Button
-      v-if="batchState === 'idle'"
+      v-if="batchState === 'idle' && !duplexActive"
       type="button"
       class="w-full"
       :loading="false"
       @click="startScan"
     >
       <ScanIcon class="w-4 h-4" />
-      {{ opts.multiPage && isPdf && opts.source !== 'ADF' ? 'Scan first page' : 'Scan' }}
+      {{ duplexOn ? 'Start double-sided scan' : opts.multiPage && isPdf && opts.source !== 'ADF' ? 'Scan first page' : 'Scan' }}
     </Button>
   </div>
 </template>
@@ -249,14 +281,24 @@
  *   (repeat) → combining; pages are merged into one PDF with
  *   `POST /api/v1/scans/combine` (`deleteAfter: true` removes the pages).
  *
+ * - double-sided with a single-sided ADF - handed to `<DuplexScan>`
+ *   (fronts → flip → backs → interleave, preview/undo)
+ *
+ * Post-processing (`<ProcessingOptions>`: OCR, deskew, rotate, blank-page
+ * removal) is sent as `processing` with single/ADF scans and queued by the
+ * server; for flatbed batches and duplex it is queued on the combined PDF
+ * (`POST /api/v1/scans/process`).
+ *
  * Refreshes the scan store's file list after each step; errors are toasts.
  * No props, no emits.
  */
 import { ref, computed, onMounted } from 'vue'
 import { ScanIcon, ChevronRightIcon } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
+import ProcessingOptions from '@/components/scan/ProcessingOptions.vue'
+import DuplexScan from '@/components/scan/DuplexScan.vue'
 import { useToastStore } from '@/stores/toast'
-import { useScanStore }  from '@/stores/scan'
+import { useScanStore, type ProcessingOptions as Processing }  from '@/stores/scan'
 
 const toast     = useToastStore()
 const scanStore = useScanStore()
@@ -318,6 +360,22 @@ const opts = ref({
   filters:     [] as string[],
 })
 
+/** Post-processing choices for the manual form. */
+const processing = ref<Processing>({ ocr: false, deskew: false, rotate: false, removeBlank: false, blankThreshold: 0.05 })
+const wantsProcessing = computed(() => isPdf.value && (processing.value.ocr || processing.value.deskew || processing.value.rotate || processing.value.removeBlank))
+
+/** Double-sided (two-pass) mode: checkbox, and whether the flow is running. */
+const duplex       = ref(false)
+const duplexActive = ref(false)
+const duplexOn     = computed(() => duplex.value && isPdf.value && opts.value.source === 'ADF')
+
+/** Current settings as a scanservjs request (without batch/index). */
+const scanRequest = computed(() => ({
+  params:   { resolution: Number(opts.value.resolution), mode: opts.value.color, source: opts.value.source },
+  pipeline: selectedPipeline.value,
+  filters:  opts.value.filters,
+}))
+
 const isPdf = computed(() => {
   const choice = PIPELINE_CHOICES.find(c => c.key === opts.value.pipelineKey)
   return choice?.isPdf ?? false
@@ -338,20 +396,15 @@ const batchPages = ref<string[]>([])  // filenames of scanned pages
  * @returns File name of the saved page ('' if the server did not return one).
  * @throws Error with HTTP status and the first 200 chars of the response body.
  */
-async function doScan(): Promise<string> {
+async function doScan(withProcessing = false): Promise<string> {
   const r = await fetch('/api/v1/scans/run', {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body:    JSON.stringify({
-      params: {
-        resolution: Number(opts.value.resolution),
-        mode:       opts.value.color,
-        source:     opts.value.source,
-      },
-      pipeline: selectedPipeline.value,
-      filters:  opts.value.filters,
+      ...scanRequest.value,
       batch:    'none',
       index:    1,
+      ...(withProcessing && wantsProcessing.value ? { processing: processing.value } : {}),
     }),
   })
   if (!r.ok) {
@@ -359,12 +412,14 @@ async function doScan(): Promise<string> {
     const detail = text ? ` — ${text.slice(0, 200)}` : ''
     throw new Error(`Scan failed: HTTP ${r.status}${detail}`)
   }
-  const data = await r.json() as { file?: { name?: string } }
-  return data.file?.name ?? ''
+  const data = await r.json() as { name?: string; file?: { name?: string }; job?: unknown }
+  if (data.job) void scanStore.pollJobs()
+  return data.file?.name ?? data.name ?? ''
 }
 
 /** Entry point of the Scan button; dispatches to the mode (see header). */
 async function startScan() {
+  if (duplexOn.value) { duplexActive.value = true; return }
   // ADF auto-batch: single POST, scanservjs handles all pages
   if (opts.value.multiPage && isPdf.value && opts.value.source === 'ADF') {
     await runAdfBatch()
@@ -389,7 +444,7 @@ async function startScan() {
   // Single page
   batchState.value = 'scanning'
   try {
-    await doScan()
+    await doScan(true)
     toast.success('Scan complete', 'File saved to scan folder.')
     await scanStore.fetchFiles()
   } catch (err: unknown) {
@@ -429,6 +484,7 @@ async function finishBatch() {
       throw new Error(data.error ?? 'Combine failed')
     }
     const result = await r.json() as { name?: string }
+    if (result.name && wantsProcessing.value) await scanStore.processFile(result.name, processing.value)
     toast.success('PDF created', `${batchPages.value.length} pages → ${result.name ?? 'scan.pdf'}`)
     await scanStore.fetchFiles()
   } catch (err: unknown) {
@@ -454,15 +510,11 @@ async function runAdfBatch() {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        params: {
-          resolution: Number(opts.value.resolution),
-          mode:       opts.value.color,
-          source:     'ADF',
-        },
-        pipeline: selectedPipeline.value,
-        filters:  opts.value.filters,
+        ...scanRequest.value,
+        params:   { ...scanRequest.value.params, source: 'ADF' },
         batch:    'auto',
         index:    1,
+        ...(wantsProcessing.value ? { processing: processing.value } : {}),
       }),
     })
     if (!r.ok) {
@@ -470,7 +522,9 @@ async function runAdfBatch() {
       const detail = text ? ` — ${text.slice(0, 200)}` : ''
       throw new Error(`Scan failed: HTTP ${r.status}${detail}`)
     }
-    toast.success('ADF scan complete', 'All pages saved.')
+    const data = await r.json().catch(() => ({})) as { job?: unknown }
+    if (data.job) void scanStore.pollJobs()
+    toast.success('ADF scan complete', data.job ? 'All pages saved — processing in the background.' : 'All pages saved.')
     await scanStore.fetchFiles()
   } catch (err: unknown) {
     toast.error('Scan failed', err instanceof Error ? err.message : String(err))
