@@ -20,7 +20,7 @@
     "test:ci": "vitest run --workspace vitest.workspace.ts --reporter=junit --outputFile=test-results/junit.xml"
   },
   "dependencies": {
-    "@vueuse/core": "^10.9.0",
+    "@vueuse/core": "^15.1.0",
     "dotenv": "^16.4.5",
     "express": "^4.22.3",
     "lucide-vue-next": "^0.372.0",
