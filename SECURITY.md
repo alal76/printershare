@@ -27,11 +27,13 @@ You can expect an acknowledgement within 72 hours and a patch within 14 days for
 |---|---|
 | **Portal authentication** | Cookie-based HMAC-SHA256 session token with timing-safe comparison |
 | **Security step (wizard)** | Mandatory step of the setup wizard, re-runnable at Settings → Security. Sets a strong admin password, keeps auth on, restricts clients to a CIDR allow-list and applies explicit per-service guest opt-ins to the real CUPS / Samba / NFS / AirSane / portal configuration (see below) |
-| **First-login enforcement** | Login with the default `changeme` password triggers a forced password change before accessing any page; the Security step refuses to apply until the default (or any password failing the policy) is replaced |
+| **First-login enforcement** | While the default `changeme` password is active, the server answers every authenticated API call except change-password and logout with `403 {reason: "password_change_required"}`; `/auth/me` reports the flag so the SPA routes to the change page even after a reload. The Security step refuses to apply until the default (or any password failing the policy) is replaced |
+| **Session lifetime** | `PORTAL_SESSION_TTL` seconds (default 8 h, clamped to 5 min – 30 days) for both the signed token and the cookie `Max-Age` |
 | **Password policy** | Admin password: at least 12 characters, not a known default, not the username, and either 16+ characters or three character classes. Samba / print / CUPS-admin passwords that are empty, short or known defaults are replaced with random ones and shown once |
-| **Brute-force protection** | In-memory sliding window: 10 failed logins per IP per 15 minutes |
+| **Brute-force protection** | In-memory sliding window: 10 failed logins per client IP per 15 minutes. The client IP is `req.ip` with Express `trust proxy` limited to our own nginx (loopback natively, its fixed compose address in Docker; `TRUST_PROXY` overrides), so spoofed `X-Forwarded-For` entries cannot rotate the key |
 | **API authorisation** | Every `/api/v1/*` route (except `/auth/login`, `/auth/me`, `/auth/config`, `/auth/verify` and `/health`) requires a valid session. Optional exception: `PORTAL_PUBLIC_SETUP=true` opens read-only `GET /api/v1/setup*` (see below) |
-| **Secure cookie** | `Secure` flag is set automatically when `X-Forwarded-Proto: https` is present or `PORTAL_SECURE_COOKIES=true` is set |
+| **Secure cookie** | `Secure` flag is set automatically when the request arrived over HTTPS (`X-Forwarded-Proto: https` from the trusted nginx) or `PORTAL_SECURE_COOKIES=true` is set |
+| **Secrets on command lines** | None: the Tailscale auth key goes to `tailscale up --auth-key=file:<0600 temp file>`, Samba/print passwords go to `smbpasswd`/`chpasswd` over stdin, and the client scripts use a root-only CIFS credentials file or let the OS prompt |
 | **Scan UI gate** | nginx `auth_request` sends every `/scan/` (and, on native installs, `/escl/`) request to `/api/v1/auth/verify?scope=scan`; without a portal session (or guest scanning switched on) the request is redirected to the login page. scanservjs itself only listens on loopback |
 | **Shell injection prevention** | All child processes use `spawn(cmd, [args])` — user data is never interpolated into shell strings |
 | **Settings allow-list** | Only keys in `ALLOWED_SETTINGS` in `portal/server/routes/settings.js` can be written to `.env` |
@@ -82,7 +84,7 @@ Where each choice is applied:
 
 | | Native (systemd) | Docker |
 |---|---|---|
-| Printing | `/etc/cups/cupsd.conf` rewritten, print user created (`useradd`, `chpasswd` via stdin), cups restarted | `cupsd.conf` written into `ps-cups` via `docker exec -i … tee`; `PRINT_USER`/`PRINT_PASS` in `.env`; cups recreated |
+| Printing | `/etc/cups/cupsd.conf` rewritten (`/admin` loopback only), print user created (`useradd`, `chpasswd` via stdin), cups restarted | `cupsd.conf` written into `ps-cups` via `docker exec -i … tee`: besides the allowed networks it accepts only the compose network (`PS_NETWORK_SUBNET`, default a fixed /24), and `/admin` only from loopback plus the portal and nginx containers' fixed addresses; `PRINT_USER`/`PRINT_PASS` in `.env`; cups recreated |
 | Samba | Managed block in `/etc/samba/smb.conf`, `smbpasswd -s` via stdin, smbd restarted | In-repo `samba` image renders `smb.conf` from env (`SAMBA_GUEST`, `ALLOWED_NETWORKS`); container recreated |
 | NFS | Managed line in `/etc/exports`, `exportfs -ra` | In-repo `nfs` image renders exports from env; `nfs` compose profile added or removed |
 | Scanning | `/etc/airsane/access.conf`, airsane restarted; nginx `auth_request` on `/scan/` and `/escl/` | nginx `auth_request` on `/scan/`; eSCL from ipp-usb stays loopback-only |

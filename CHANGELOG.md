@@ -61,6 +61,25 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
 - The `clients/client-windows.bat` printer option mixed incompatible `Add-Printer`
   parameter sets and always failed.
 - The portal's auth middleware and `/api/v1/auth/*` now honour runtime auth toggles.
+- Login rate limit could be bypassed by rotating `X-Forwarded-For`: `trust proxy`
+  is now limited to our nginx and the limiter keys on the real client IP.
+- The forced password change could be skipped by reloading the page: it is now
+  enforced server-side (403 `password_change_required`).
+- The Tailscale auth key is no longer passed on the command line
+  (`--auth-key=file:` with a private temp file).
+- Client scripts no longer default the Samba password to `scanner123`: they prompt
+  (hidden) or let the OS prompt, and Linux uses a root-only CIFS credentials file
+  instead of putting the password in `/etc/fstab`.
+- The session cookie now honours `PORTAL_SESSION_TTL` (validated, 5 min – 30 days).
+- `install-native.sh` no longer appends a duplicate `[Scans]` share, keeps the
+  Samba password and a Security-step `cupsd.conf` on re-runs, writes a working
+  native nginx site, and now builds, installs and starts the portal.
+- The Virtual-XPS queue's cups-pdf hook was written out as one broken line.
+- The Cloud Backup step's settings were silently dropped; they are now saved and
+  used by the upload hook (provider + destination path, on/off).
+- NFS paths in the client scripts work for both native and Docker installs.
+- Docker mode: CUPS no longer trusts the whole `172.16.0.0/12` range; only the
+  compose network, and `/admin` only from the portal and nginx containers.
 
 ### Upgrade notes
 - **Run Settings → Security → Run security setup once after upgrading.** Until then
@@ -73,6 +92,10 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
 - NFS is off by default. Enable it in the Security step (read-only by default).
 - Network eSCL scanning (AirSane) is loopback-only unless guest scanning is enabled.
 - Docker: `PORTAL_AUTH` now defaults to `true`.
+- Docker: `ps-network` now has a fixed subnet (`PS_NETWORK_SUBNET`, default
+  `172.30.57.0/24`) and fixed portal/nginx addresses. Run `docker compose down`
+  once before `up -d` so the network is recreated, and change the three `PS_*`
+  values in `.env` if that subnet is already in use on your host.
 - Native installs: re-run the installer to regenerate the scanservjs config with the
   loopback binding and the nginx `auth_request` gate.
 - If you set `CUPS_EXTRA_PACKAGES`, run `docker compose build cups` after pulling.

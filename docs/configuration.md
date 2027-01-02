@@ -9,6 +9,9 @@
 | `PORTAL_USER` | `admin` | Portal admin username |
 | `PORTAL_PASS` | `changeme` | Portal admin password. The Security step refuses to finish until it is replaced with a strong one |
 | `PORTAL_SECRET` | — | HMAC session secret — generate with `openssl rand -hex 32` |
+| `PORTAL_SESSION_TTL` | `28800` | Session lifetime in seconds (token and cookie), clamped to 300 – 2592000 |
+| `TRUST_PROXY` | loopback + `PS_NGINX_IP` | Comma-separated addresses/CIDRs (or `loopback`) whose `X-Forwarded-For` the portal trusts. Never `true` |
+| `PS_NETWORK_SUBNET` / `PS_PORTAL_IP` / `PS_NGINX_IP` | `172.30.57.0/24` / `.10` / `.11` | Docker only: fixed compose network and container addresses. CUPS allows only this subnet (and `/admin` only the two containers). Change all three if the subnet collides with one of yours |
 | `PORTAL_SECURE_COOKIES` | — | Set `true` to force `Secure` cookie flag behind an HTTPS proxy |
 | `PORTAL_PORT` | `3000` | Portal Express port |
 | `NGINX_HTTP_PORT` | `80` | nginx HTTP port |
@@ -33,6 +36,9 @@
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` — takes effect on next restart |
 | `LOG_FORMAT` | text | Set `json` for one JSON object per log line (log shipping/aggregation) |
 | `SCANSERVJS_URL` | auto | Override scanservjs URL |
+| `RCLONE_ENABLED` | — | Cloud Backup step: `0` disables uploads, `1` enables |
+| `RCLONE_PROVIDER` | — | Cloud Backup step: `dropbox`, `gdrive`, `onedrive` or `s3`; uploads go only to that remote. Empty = every configured Google Drive / OneDrive remote (legacy) |
+| `RCLONE_BUCKET` | `Scans` | Destination path/bucket on the remote; files land in `<path>/YYYY-MM-DD/` |
 | `RCLONE_GDRIVE_REMOTE` | — | rclone remote name for Google Drive |
 | `RCLONE_ONEDRIVE_REMOTE` | — | rclone remote name for OneDrive |
 | `TAILSCALE_AUTH_KEY` | — | Tailscale auth key for VPN |
