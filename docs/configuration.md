@@ -7,7 +7,7 @@
 |---|---|---|
 | `PORTAL_AUTH` | `true` (installers/.env.example) | Enable portal login (`false` only for trusted private LAN) |
 | `PORTAL_USER` | `admin` | Portal admin username |
-| `PORTAL_PASS` | `changeme` | Portal admin password — **always change on first login** |
+| `PORTAL_PASS` | `changeme` | Portal admin password. The Security step refuses to finish until it is replaced with a strong one |
 | `PORTAL_SECRET` | — | HMAC session secret — generate with `openssl rand -hex 32` |
 | `PORTAL_SECURE_COOKIES` | — | Set `true` to force `Secure` cookie flag behind an HTTPS proxy |
 | `PORTAL_PORT` | `3000` | Portal Express port |
@@ -15,10 +15,19 @@
 | `NGINX_HTTPS_PORT` | `443` | nginx HTTPS port |
 | `CUPS_HOST` | `cups` | CUPS hostname |
 | `CUPS_PORT` | `631` | CUPS port |
-| `SAMBA_PASS` | — | Samba share password |
+| `SAMBA_USER` | `scanner` | Samba user that owns the scans share |
+| `SAMBA_PASS` | generated | Samba password. Required unless `SAMBA_GUEST=true`; `make setup` and the Security step generate one if it is empty or weak |
 | `SAMBA_WORKGROUP` | `WORKGROUP` | Samba workgroup |
 | `SAMBA_SHARE` | `scans` | Samba share name |
-| `NFS_ALLOWED_SUBNET` | `192.168.0.0/16` | Allowed NFS client CIDR |
+| `ALLOWED_NETWORKS` | — (set by the Security step) | Comma-separated CIDR allow-list for CUPS, Samba, NFS and AirSane, e.g. `192.168.1.0/24`. Replaces the old `NFS_ALLOWED_SUBNET` |
+| `GUEST_PRINTING` | `false` | `true` = anonymous IPP printing from `ALLOWED_NETWORKS`; `false` = CUPS asks for `PRINT_USER`/`PRINT_PASS` (see [SECURITY.md](../SECURITY.md#authenticated-printing-and-driverless-clients)) |
+| `PRINT_USER` / `PRINT_PASS` | `printer` / generated | Print login used when guest printing is off |
+| `CUPS_ADMIN_PASS` | generated | Password of the CUPS web-admin user inside the Docker cups container (random if empty) |
+| `GUEST_SCANNING` | `false` | `true` opens `/scan/` and eSCL (AirSane) to `ALLOWED_NETWORKS` without login |
+| `SAMBA_GUEST` | `false` | `true` allows passwordless access to the scans share |
+| `NFS_ENABLED` | `false` | Export the scans folder over NFS (Docker: adds the `nfs` profile) |
+| `NFS_READONLY` | `true` | NFS export is read-only unless set to `false` |
+| `SECURITY_CONFIGURED_AT` | — | Timestamp of the last Security step apply (informational) |
 | `SCANS_PATH` | `/scans` | Scan files directory |
 | `SCANS_RETENTION_DAYS` | `14` | Scan files older than this are deleted daily; `0` = keep forever |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` — takes effect on next restart |
@@ -35,20 +44,28 @@
 
 - Native/LXC install reads from `/etc/printershare/portal.env`
 - Docker reads `.env` in the repository root (template: [`.env.example`](../.env.example))
-- Settings → *Advanced* in the portal edits the allow-listed keys
+- Settings in the portal edits the allow-listed keys. The security keys above are
+  written by the Security step (Settings → Security), which also applies them to the
+  service configuration. Editing them by hand in `.env` only takes effect on Docker
+  after `docker compose up -d`, and on native installs after re-running the step.
 
 ## Setup Wizard
 
-The wizard runs automatically on first visit and guides you through 7 steps:
+The wizard runs automatically on first visit and guides you through these steps:
 
-1. **Prerequisites** — Verifies USB device visibility
-2. **USB Detection** — Identifies printer/scanner, applies device quirks
-3. **Passwords** — Sets portal admin password and Samba share password
-4. **Network** — Configures HTTPS port and CUPS connection
-5. **Cloud** — Optional rclone remote for scan auto-upload
-6. **Remote Access** — Optional Tailscale auth key (a browser-based Tailscale login, no auth
+1. **Prerequisites** — Verifies the portal can reach its services
+2. **Detect Devices** — Identifies printer/scanner, applies device quirks
+3. **Install Drivers** — Installs missing drivers for the detected devices
+4. **Set Passwords** — Samba share password and portal session secret
+5. **Network Options** — HTTPS port
+6. **Security** (mandatory) — strong admin password, auth on, allowed client networks,
+   and per-service guest opt-ins, with a review screen before applying. See
+   [SECURITY.md](../SECURITY.md#default-deny-posture-and-the-security-step). You can run it
+   again at Settings → Security.
+7. **Cloud Backup** / 8. **Authenticate Cloud** — Optional rclone remote for scan auto-upload
+9. **Remote Access** — Optional Tailscale auth key (a browser-based Tailscale login, no auth
    key needed, is also available afterward from Settings → Tailscale)
-7. **Confirm** — Starts all services
+10. **Review & Build** — Writes the configuration and starts all services
 
 ## Scanning options
 

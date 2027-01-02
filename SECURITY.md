@@ -26,10 +26,13 @@ You can expect an acknowledgement within 72 hours and a patch within 14 days for
 | Layer | Mechanism |
 |---|---|
 | **Portal authentication** | Cookie-based HMAC-SHA256 session token with timing-safe comparison |
-| **First-login enforcement** | Login with the default `changeme` password triggers a forced password change before accessing any page |
+| **Security step (wizard)** | Mandatory step of the setup wizard, re-runnable at Settings → Security. Sets a strong admin password, keeps auth on, restricts clients to a CIDR allow-list and applies explicit per-service guest opt-ins to the real CUPS / Samba / NFS / AirSane / portal configuration (see below) |
+| **First-login enforcement** | Login with the default `changeme` password triggers a forced password change before accessing any page; the Security step refuses to apply until the default (or any password failing the policy) is replaced |
+| **Password policy** | Admin password: at least 12 characters, not a known default, not the username, and either 16+ characters or three character classes. Samba / print / CUPS-admin passwords that are empty, short or known defaults are replaced with random ones and shown once |
 | **Brute-force protection** | In-memory sliding window: 10 failed logins per IP per 15 minutes |
-| **API authorisation** | Every `/api/v1/*` route (except `/auth/*` and `/health`) requires a valid session. Optional exception: `PORTAL_PUBLIC_SETUP=true` opens read-only `GET /api/v1/setup*` (see below) |
+| **API authorisation** | Every `/api/v1/*` route (except `/auth/login`, `/auth/me`, `/auth/config`, `/auth/verify` and `/health`) requires a valid session. Optional exception: `PORTAL_PUBLIC_SETUP=true` opens read-only `GET /api/v1/setup*` (see below) |
 | **Secure cookie** | `Secure` flag is set automatically when `X-Forwarded-Proto: https` is present or `PORTAL_SECURE_COOKIES=true` is set |
+| **Scan UI gate** | nginx `auth_request` sends every `/scan/` (and, on native installs, `/escl/`) request to `/api/v1/auth/verify?scope=scan`; without a portal session (or guest scanning switched on) the request is redirected to the login page. scanservjs itself only listens on loopback |
 | **Shell injection prevention** | All child processes use `spawn(cmd, [args])` — user data is never interpolated into shell strings |
 | **Settings allow-list** | Only keys in `ALLOWED_SETTINGS` in `portal/server/routes/settings.js` can be written to `.env` |
 | **HTML output** | `v-html` is not used in Vue components; user-facing text goes through text interpolation |
@@ -44,13 +47,74 @@ You can expect an acknowledgement within 72 hours and a patch within 14 days for
 
 ---
 
+## Default-deny posture and the Security step
+
+A fresh install denies by default. The setup wizard's **Security** step (also at
+**Settings → Security → Run security setup**) is mandatory and cannot be skipped:
+
+1. **Admin password.** Required whenever the current one is the default or fails the
+   policy above. The step will not apply without it.
+2. **Authentication stays on.** `PORTAL_AUTH=true` is written every time the step is applied.
+3. **Allowed client networks** (`ALLOWED_NETWORKS`). A comma-separated CIDR list,
+   pre-filled from the LAN subnet detected on the server and validated on the server
+   (IPv4 /8–/32, IPv6 /16–/128, at most 16 entries, no `0.0.0.0/0`). Optionally adds
+   the Tailscale range. CUPS, Samba, NFS and AirSane accept only these networks (plus loopback).
+4. **Remote access.** Tailscale is recommended. Nothing is exposed to the internet, and
+   you should not forward ports 631, 445, 2049, 80 or 443.
+5. **Guest access, explicit opt-in per service, all off by default:**
+
+| Toggle (env var) | Off (default) | On | Risk when on |
+|---|---|---|---|
+| Guest printing (`GUEST_PRINTING`) | CUPS requires HTTP Basic auth for print operations, using the print user `PRINT_USER`/`PRINT_PASS` (password generated and shown once) | Anonymous IPP printing from the allowed networks | Anyone on those networks can print |
+| Guest scanning (`GUEST_SCANNING`) | `/scan/` needs a portal login; AirSane (eSCL) accepts loopback only, so network eSCL scanning is disabled | `/scan/` and eSCL open to the allowed networks | Anyone on those networks can scan and see what is left on the glass |
+| Samba guest (`SAMBA_GUEST`) | `valid users = SAMBA_USER`, `map to guest = Never` | `guest ok = yes`, `map to guest = Bad User` | Anyone on those networks can read, change and delete scans |
+| NFS export (`NFS_ENABLED`, `NFS_READONLY`) | Nothing exported (Docker: the `nfs` container does not run) | Scans folder exported to the allowed networks only, **read-only by default**, `root_squash` | NFS has no passwords |
+| Public Drivers & setup (`PORTAL_PUBLIC_SETUP`) | `/setup` needs a login | Read-only setup downloads without login | Reveals printer names, server address and driver files |
+
+Before anything is written, a **review screen** shows the summary and the exact
+`cupsd.conf`, Samba share block, exports line and AirSane `access.conf` that will be
+applied. Applying is idempotent: managed blocks sit between
+`# BEGIN printershare-security` / `# END printershare-security` markers, a legacy
+`[Scans]` section or wide-open `*` exports line is replaced, and the first
+overwrite of each file keeps a `.pre-printershare` backup.
+
+Where each choice is applied:
+
+| | Native (systemd) | Docker |
+|---|---|---|
+| Printing | `/etc/cups/cupsd.conf` rewritten, print user created (`useradd`, `chpasswd` via stdin), cups restarted | `cupsd.conf` written into `ps-cups` via `docker exec -i … tee`; `PRINT_USER`/`PRINT_PASS` in `.env`; cups recreated |
+| Samba | Managed block in `/etc/samba/smb.conf`, `smbpasswd -s` via stdin, smbd restarted | In-repo `samba` image renders `smb.conf` from env (`SAMBA_GUEST`, `ALLOWED_NETWORKS`); container recreated |
+| NFS | Managed line in `/etc/exports`, `exportfs -ra` | In-repo `nfs` image renders exports from env; `nfs` compose profile added or removed |
+| Scanning | `/etc/airsane/access.conf`, airsane restarted; nginx `auth_request` on `/scan/` and `/escl/` | nginx `auth_request` on `/scan/`; eSCL from ipp-usb stays loopback-only |
+| Portal | `portal.env` + live reload of auth flags | `.env` + live reload of auth flags |
+
+The **Security** card on the Settings page shows the current posture: checks for
+login required, a strong password, restricted networks, NFS off or read-only, and the
+setup having been completed, plus the list of guest features switched on.
+
+### Authenticated printing and driverless clients
+
+With guest printing off, CUPS asks for a username and password on every print job. How clients cope:
+
+- **iPhone/iPad and macOS** ask for the credentials once and store them in the keychain. This works.
+- **Linux** (CUPS clients) prompts, or takes `lpadmin -o auth-info-required=username,password`. This works.
+- **Many Android phones (Mopria / Default Print Service) and the built-in Windows IPP
+  class driver cannot answer an authentication challenge.** Jobs fail or stay
+  "paused". CUPS also requires encryption for authenticated requests by default
+  (`DefaultEncryption Required`), so those clients must connect over `ipps://`/TLS. If you rely on these
+  clients, switch **guest printing** on. Printing is then anonymous but still limited to
+  the allowed networks.
+
+---
+
 ## Hardening Checklist for Production Deployments
 
-### 1. Change the default password
+### 1. Run the Security step
 
-The default credentials are **admin / changeme**. The portal forces a password change on
-the first login with this password, but make sure it is done before anyone else can access
-the host.
+The Security step of the setup wizard replaces the default credentials (**admin /
+changeme**) with a strong password and applies the default-deny posture above. Run it
+before anyone else can reach the host. On existing installs upgraded from 1.2, open
+**Settings → Security → Run security setup** once.
 
 In `/etc/printershare/portal.env` (native) or `.env` (Docker), verify:
 
@@ -100,13 +164,15 @@ so the portal sets the `Secure` flag on the session cookie correctly.
 
 ### 3. Restrict network exposure
 
-- Only ports **80** and **443** (nginx) should be reachable from untrusted networks
-- CUPS (631), saned (6566), Samba (445), and NFS (2049) must **not** be exposed to the internet
-- Restrict NFS exports to your LAN CIDR: `NFS_ALLOWED_SUBNET=192.168.1.0/24`
+- Don't expose any port to the internet. For remote access use Tailscale.
+- CUPS (631), saned (6566), Samba (445) and NFS (2049) must **not** be exposed to the internet.
+- Keep `ALLOWED_NETWORKS` (Security step) to the LAN subnets you actually use. It
+  restricts CUPS, Samba, NFS and AirSane. NFS stays off unless you enable it.
 
 ### 4. Change Samba credentials
 
-The setup wizard auto-generates a random Samba password. To change it manually:
+`make setup` and the Security step generate a random Samba password when none (or a
+known default) is set. To change it manually:
 
 ```bash
 smbpasswd -a scanner

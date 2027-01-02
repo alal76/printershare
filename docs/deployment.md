@@ -4,8 +4,8 @@
 ## Docker images
 
 `docker-compose.yml` pulls the multi-arch (amd64 + arm64) images the release
-workflow publishes to `ghcr.io` — `portal`, `cups`, `ipp-usb` and `scanservjs` —
-tagged with `PRINTERSHARE_VERSION`. Every image keeps a `build:` section, so
+workflow publishes to `ghcr.io` — `portal`, `cups`, `ipp-usb`, `scanservjs`,
+`samba` and `nfs` — tagged with `PRINTERSHARE_VERSION`. Every image keeps a `build:` section, so
 `docker compose build` rebuilds locally. Rebuild `cups` whenever you set
 `CUPS_EXTRA_PACKAGES`:
 
@@ -13,8 +13,35 @@ tagged with `PRINTERSHARE_VERSION`. Every image keeps a `build:` section, so
 docker compose build cups && docker compose up -d cups
 ```
 
-Third-party images (nginx, dockurr/samba, obeoneorg/nfs-server, paperless-ngx,
-postgres, redis, tailscale) are pinned to exact versions; bump them deliberately.
+Third-party images (nginx, paperless-ngx, postgres, redis, tailscale) are pinned to
+exact versions. Dependabot (`.github/dependabot.yml`) opens weekly PRs for Docker
+base images and compose images, the portal's npm packages and GitHub Actions.
+
+### Samba and NFS images
+
+Samba and NFS use small images built from this repository (`samba/`, `nfs/`), based
+on a pinned Alpine release with Alpine's `samba` / `nfs-utils` packages:
+
+- **Why in-repo.** The old `dperson/samba` and `erichough/nfs-server` images are
+  unmaintained, and so is the `obeoneorg/nfs-server` fork (last release 2024).
+  `dockurr/samba` is actively maintained but only supports guest/ACL changes through
+  a mounted `smb.conf`. The Security step needs to switch guest access and the
+  network allow-list from environment variables.
+- **Samba** renders `smb.conf` at start from `SAMBA_USER`, `SAMBA_PASS`,
+  `SAMBA_SHARE`, `SAMBA_GUEST` and `ALLOWED_NETWORKS`. It runs SMB2+ only with no
+  NetBIOS, and `hosts allow` is limited to loopback plus the allowed networks. It
+  refuses to start without a password unless guest access is on.
+- **NFS** (compose profile `nfs`, privileged) exports `/exports/scans` to
+  `ALLOWED_NETWORKS` only, read-only unless `NFS_READONLY=false`, with `root_squash`.
+  It refuses to start without an allow-list. NFSv4 needs only TCP 2049; rpcbind (111)
+  and mountd (20048) are pinned for v3 clients. The host needs the `nfsd` kernel
+  module (`modprobe nfsd`).
+- Both images have Docker `HEALTHCHECK`s (`smbclient -L`, and `rpcinfo` + `exportfs -v`),
+  and CI starts each container and runs a mount smoke test (the `share-smoke` job).
+
+The Security step (Settings → Security) edits these variables and recreates the
+containers. Samba/NFS/CUPS settings in `.env` take effect with
+`docker compose up -d samba cups` (add `--profile nfs nfs` for NFS).
 
 ### Deploy script
 

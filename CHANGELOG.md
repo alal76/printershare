@@ -23,11 +23,31 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
 - Tested devices recorded in the catalogue: Samsung SCX-3400 (USB, print + scan) and
   Xerox WorkCentre 3025 (network, IPP).
 
+- **Security step** in the setup wizard (mandatory, re-runnable at Settings → Security):
+  strong admin password, auth forced on, allowed client networks (`ALLOWED_NETWORKS`,
+  pre-filled from the detected LAN), Tailscale-first remote access advice, and explicit
+  per-service guest opt-ins (`GUEST_PRINTING`, `GUEST_SCANNING`, `SAMBA_GUEST`,
+  `NFS_ENABLED`/`NFS_READONLY`, `PORTAL_PUBLIC_SETUP`), all off by default. A review
+  screen shows the rendered `cupsd.conf`, Samba share, exports and AirSane config before
+  applying; applying is idempotent in native and Docker mode. `/api/v1/security`
+  endpoints, plus a posture card on the Settings page.
+- nginx `auth_request` gate (`/api/v1/auth/verify`) for the web scan UI (`/scan/`) and,
+  natively, the eSCL proxy (`/escl/`).
+- In-repo `samba` and `nfs` images (pinned Alpine base, env-driven config, Docker
+  healthchecks), published multi-arch with the other images and smoke-tested in CI.
+- `.github/dependabot.yml` for Docker images, portal npm packages and GitHub Actions (weekly).
+- Inline documentation (file headers and JSDoc) across the portal, scripts and Dockerfiles.
+
 ### Changed
 - README is now a short front page; long sections moved into `docs/`.
-- Third-party images are pinned to exact versions. `dperson/samba` (unmaintained) is
-  replaced by `dockurr/samba`, and `erichough/nfs-server` (unmaintained) by its
-  drop-in fork `obeoneorg/nfs-server`.
+- Third-party images are pinned to exact versions. The unmaintained `dperson/samba`
+  and `erichough/nfs-server` images are replaced by the in-repo `samba` and `nfs`
+  images (see docs/deployment.md for why not `dockurr/samba` / `obeoneorg/nfs-server`).
+- `NFS_ALLOWED_SUBNET` is replaced by `ALLOWED_NETWORKS`; the Network wizard step no
+  longer asks for it.
+- The installers no longer export the scans folder over NFS to everyone (`*`), and
+  AirSane defaults to loopback only.
+- scanservjs listens on loopback only (reached through nginx).
 - CI builds every Dockerfile (plus an arm64 smoke build) and shellchecks the client scripts.
 
 ### Removed
@@ -40,11 +60,21 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
   created the queue on the server instead of the client.
 - The `clients/client-windows.bat` printer option mixed incompatible `Add-Printer`
   parameter sets and always failed.
-- The portal's auth middleware now honours runtime auth toggles.
+- The portal's auth middleware and `/api/v1/auth/*` now honour runtime auth toggles.
 
-### Upgrade notes (Docker)
-- Samba now requires the configured user (`SAMBA_USER`/`SAMBA_PASS`); guest access
-  to the scans share is no longer enabled.
+### Upgrade notes
+- **Run Settings → Security → Run security setup once after upgrading.** Until then
+  `ALLOWED_NETWORKS` is empty and the guest toggles are at their defaults (off).
+- Printing now requires the print user (`PRINT_USER`/`PRINT_PASS`) unless guest
+  printing is switched on. Many Android (Mopria) and Windows IPP-class clients cannot
+  authenticate; turn guest printing on if you rely on them.
+- Samba requires `SAMBA_USER`/`SAMBA_PASS` (`make setup` generates one); guest access
+  is opt-in via `SAMBA_GUEST`.
+- NFS is off by default. Enable it in the Security step (read-only by default).
+- Network eSCL scanning (AirSane) is loopback-only unless guest scanning is enabled.
+- Docker: `PORTAL_AUTH` now defaults to `true`.
+- Native installs: re-run the installer to regenerate the scanservjs config with the
+  loopback binding and the nginx `auth_request` gate.
 - If you set `CUPS_EXTRA_PACKAGES`, run `docker compose build cups` after pulling.
 - Remove `CLOUDFLARE_TUNNEL_TOKEN` from `.env`. A leftover `ps-cloudflared`
   container can be removed with `docker compose up -d --remove-orphans`.

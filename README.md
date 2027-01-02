@@ -16,10 +16,10 @@ portal handles scanning, print jobs, setup and per-OS installers.
 - **Driverless printing for every client**: iOS/macOS (AirPrint), Android (Mopria), Windows and Linux (IPP Everywhere). CUPS on the server does the driver work.
 - **Network scanning**: eSCL/AirScan for macOS/iOS/Linux/Windows apps, plus a web scan UI (multi-page PDF, ADF, OCR, image filters).
 - **Drivers & setup page**: every shared printer and scanner with one-click installers for Windows (`.bat`/PowerShell), macOS and Linux (`.sh`), PPD downloads, vendor driver files, and instructions for phones. It opens on the visitor's OS automatically.
-- **Setup wizard**: USB detection, device quirks, passwords, network, cloud upload, remote access.
+- **Setup wizard**: USB detection, device quirks, passwords, network, a mandatory **Security** step, cloud upload, remote access.
 - **Self-healing**: `printershare-doctor` repairs disabled queues, stuck jobs, wedged scanners and crashed services every 2 minutes, and USB hotplug installs drivers for newly plugged-in devices.
 - **Extras (optional)**: Samba/NFS scan shares, rclone upload to Google Drive/OneDrive, Paperless-ngx, USB/IP, Tailscale remote access.
-- **Secure by default**: login required, forced password change, brute-force limits, no shell interpolation, no public-internet tunnel.
+- **Default-deny**: login required, strong admin password enforced, clients limited to your LAN networks, and every kind of guest access (printing, scanning, Samba, NFS, setup page) off until you switch it on. No public-internet tunnel. See [SECURITY.md](SECURITY.md).
 
 ## What gets shared
 
@@ -71,7 +71,9 @@ curl -fsSL https://raw.githubusercontent.com/alal76/printershare/main/scripts/in
 Then finish with `sudo bash scripts/install-native.sh` (bare metal / Pi) or
 `sudo bash scripts/proxmox/install.sh` (Proxmox LXC; see [USB passthrough](docs/proxmox.md)).
 The installer prints your generated admin password. Open `http://<server-ip>/`,
-log in, change the password, and follow the Setup Wizard.
+log in and follow the Setup Wizard. Its **Security** step is mandatory: it sets a
+strong admin password, your allowed client networks, and which guest features (if
+any) to allow. Everything is off by default.
 
 ### Docker (amd64 + arm64)
 
@@ -80,6 +82,8 @@ git clone https://github.com/alal76/printershare.git && cd printershare
 make setup      # creates .env with random secrets, scan directory
 make start      # pulls the published images (or builds them) and starts the stack
 ```
+
+Then open `http://<server-ip>/` and complete the Setup Wizard, including the **Security** step.
 
 Optional profiles: `COMPOSE_PROFILES=docs,remote,nfs make start`. See
 [docs/deployment.md](docs/deployment.md).
