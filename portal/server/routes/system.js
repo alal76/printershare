@@ -1,13 +1,27 @@
 // Beta test version v1.3.0
 'use strict';
 
+/**
+ * @module server/routes/system
+ * @description Host information endpoints, mounted at /api/v1/system
+ * (session auth required via app.js). Used by the dashboard/sharing pages to
+ * show the server's address and by the UI to list attached USB devices.
+ */
+
 const router   = require('express').Router();
 const { execSync, spawnSync } = require('node:child_process');
 const os       = require('node:os');
 const { version: packageVersion } = require('../../package.json');
 const { cupsCmd, scanCmd } = require('../lib/deployment');
 
-// GET /api/v1/system/info
+/**
+ * GET /api/v1/system/info — hostname, first non-internal IPv4 address,
+ * platform/arch, uptime (s) and portal version.
+ * Note: in Docker with bridge networking the reported IP is the container's,
+ * not the host's; clients should prefer the address they used to reach the
+ * portal.
+ * @returns 200 `{ hostname, ip, platform, arch, uptime, version }` (never errors)
+ */
 router.get('/info', (_req, res) => {
   let serverIp = 'unknown';
   try {
@@ -33,7 +47,13 @@ router.get('/info', (_req, res) => {
   });
 });
 
-// GET /api/v1/system/usb
+/**
+ * GET /api/v1/system/usb — attached USB devices with capability hints.
+ * `lsusb` is run through a fixed command string (no user input reaches it);
+ * CUPS/SANE are queried with argv-only spawns for cross-referencing.
+ * @returns 200 `{ devices }` (see services/usb-detect parseUsbDevices);
+ *          500 `{ error, detail }` if lsusb is missing or times out.
+ */
 router.get('/usb', (_req, res) => {
   try {
     const { parseUsbDevices } = require('../services/usb-detect');

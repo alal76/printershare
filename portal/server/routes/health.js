@@ -1,6 +1,21 @@
 // Beta test version v1.3.0
 'use strict';
 
+/**
+ * @module server/routes/health
+ * @description Aggregated service health, mounted at /api/v1/health.
+ *
+ * Deliberately UNAUTHENTICATED (allow-listed in app.js's requireApiAuth) so
+ * the login page, container healthchecks and external monitors can poll it.
+ * It therefore must only expose coarse status — no credentials, paths of
+ * user files, or config values. (It does expose the Tailscale IP when
+ * connected, which is only routable inside the tailnet.)
+ *
+ * Sources: HTTP probes (CUPS, scanservjs, Paperless), systemd/docker state
+ * via lib/deployment, the Tailscale CLI (cached), `df` for the scans disk,
+ * and the printershare-doctor status file (native installs).
+ */
+
 const router = require('express').Router();
 const { execFile, spawnSync } = require('node:child_process');
 const { isNative, serviceRunning, serviceConfigured } = require('../lib/deployment');
@@ -51,6 +66,11 @@ function activeProfiles() {
 
 /**
  * Probe an HTTP endpoint. Returns { ok, latency_ms, message? }.
+ * Any HTTP response below 500 counts as "up" (e.g. CUPS answering 401/403
+ * still proves the daemon is running). Never rejects.
+ * @param {string} url      fixed internal URL (never user-supplied)
+ * @param {number} [timeoutMs=5000]
+ * @returns {Promise<{ ok: boolean, latency_ms: number, message?: string }>}
  */
 async function probe(url, timeoutMs = 5000) {
   const start = Date.now();
@@ -62,6 +82,11 @@ async function probe(url, timeoutMs = 5000) {
   }
 }
 
+/**
+ * fetch() with an AbortController deadline.
+ * @param {string} url @param {number} ms
+ * @returns {Promise<Response>} rejects with AbortError on timeout
+ */
 function fetchWithTimeout(url, ms) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
@@ -74,12 +99,16 @@ function fetchWithTimeout(url, ms) {
  */
 
 /**
- * Module-level Tailscale status cache.  Refreshed every 60 s via an
+ * Module-level Tailscale status cache.  Refreshed every 15 s via an
  * unref'd setInterval so it never blocks the event loop during a request.
  * @type {{ connected: boolean, ip: string|null }}
  */
 let _tailscaleCache = { connected: false, ip: null };
 
+/**
+ * Refresh _tailscaleCache asynchronously via `tailscale status --json`
+ * (execFile, argv-only). Any failure resets the cache to disconnected.
+ */
 function _refreshTailscaleCache() {
   const handle = (err, stdout) => {
     if (err || !stdout) { _tailscaleCache = { connected: false, ip: null }; return; }
@@ -116,13 +145,27 @@ function tailscaleStatus() {
 /**
  * Build a service status entry, returning `disabled` when the owning profile
  * is not active.
+ * @param {boolean} enabled   service is part of this install/profile
+ * @param {boolean} isUp      service is currently running/answering
+ * @param {number} [latencyMs=0]
+ * @returns {{ status: 'disabled'|'ok'|'offline', latency_ms: number }}
  */
 function serviceStatus(enabled, isUp, latencyMs = 0) {
   if (!enabled)  return { status: 'disabled', latency_ms: 0 };
   return { status: isUp ? 'ok' : 'offline', latency_ms: latencyMs };
 }
 
-// GET /api/v1/health
+/**
+ * GET /api/v1/health — public (no session required).
+ *
+ * Service status vocabulary: 'ok' | 'offline' (installed, not running) |
+ * 'error' (HTTP probe failed) | 'disabled' (not part of this install) —
+ * plus the doctor's 'unknown' for printer/scanner entries.
+ * Top-level `status` is 'degraded' if any service is 'error', the scans disk
+ * is ≥90% full, or the doctor's overall result is 'fail'.
+ * @returns 200 `{ status, services, disk, doctor, timestamp }` (always 200,
+ *          so monitors should inspect `status`, not the HTTP code)
+ */
 router.get('/', async (_req, res) => {
   const profiles = activeProfiles();
   const docsEnabled   = profiles.has('docs');

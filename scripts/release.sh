@@ -10,6 +10,20 @@
 #   - Clean working tree (no uncommitted changes)
 #   - npm (for version bump in package.json)
 #   - git remote 'origin' configured with push access
+#
+# Environment variables: none.
+#
+# Exit codes:
+#   0 — version bumped, committed, tagged and pushed
+#   1 — invalid bump type, dirty working tree, or any failing git/npm step
+#
+# Side effects (maintainer-only, no root needed):
+#   - rewrites portal/package.json, portal/package-lock.json and VERSION
+#   - creates a "chore: release vX.Y.Z" commit and an annotated tag
+#   - pushes HEAD and the tag to origin (this triggers the release CI)
+#
+# Note: the "Beta test version vX.Y.Z" header lines in source files are NOT
+# updated by this script.
 # ────────────────────────────────────────────────────────────────
 set -euo pipefail
 

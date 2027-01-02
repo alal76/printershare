@@ -11,6 +11,10 @@
 /var/log/printershare-scan-purge.log
 /var/log/printershare-backup.log
 {
+    # Keep ~1 month: 4 weekly, gzip-compressed generations. Missing or
+    # empty logs are fine (e.g. no backup has run yet). The scripts open
+    # the files in append mode per run, so a plain rename + create is safe
+    # (no copytruncate / postrotate signal needed).
     weekly
     rotate 4
     compress

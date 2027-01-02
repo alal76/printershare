@@ -47,6 +47,13 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Accessible modal dialog teleported to `<body>`.
+ *
+ * Props: `modelValue` (open state, use with `v-model`), optional `title`.
+ * Emits: `update:modelValue(false)` when the backdrop or close button is
+ * clicked. Default slot = body. No API calls.
+ */
 import { XIcon } from 'lucide-vue-next'
 
 defineProps<{ modelValue: boolean; title?: string }>()

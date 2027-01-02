@@ -7,6 +7,24 @@
 # Usage:
 #   bash scripts/setup-rclone.sh          # setup wizard
 #   bash scripts/setup-rclone.sh --test   # test existing config
+#
+# Purpose: create the rclone remotes "gdrive" and "onedrive" (the default
+# names the scan upload hook scanservjs/scripts/scan-save-upload.sh uses,
+# unless RCLONE_GDRIVE_REMOTE / RCLONE_ONEDRIVE_REMOTE override them there)
+# and a "Scans" folder in each. The portal's setup wizard offers a browser
+# based alternative; this script is the terminal fallback.
+#
+# Environment variables: none (rclone uses its default config location,
+# normally ~/.config/rclone/rclone.conf of the invoking user, unless
+# RCLONE_CONFIG is set).
+#
+# Exit codes:
+#   0 — wizard or --test finished (individual remote failures are printed
+#       as WARN/FAILED, not reflected in the exit code)
+#   1 — rclone is not installed
+#
+# Side effects: writes OAuth tokens to the rclone config file (treat it as
+# a secret), creates <remote>:Scans. Interactive — needs a TTY.
 set -euo pipefail
 
 MODE="${1:-setup}"

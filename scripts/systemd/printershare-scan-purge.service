@@ -1,3 +1,7 @@
+# PrinterShare — one-shot deletion of scan files older than
+# SCANS_RETENTION_DAYS (scripts/scan-purge.sh, installed as
+# /usr/local/bin/printershare-scan-purge.sh; the script sources
+# /etc/printershare/portal.env itself). Started by printershare-scan-purge.timer.
 [Unit]
 Description=PrinterShare scan file retention purge (one-shot)
 

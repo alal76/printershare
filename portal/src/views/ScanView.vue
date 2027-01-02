@@ -28,6 +28,11 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Scan page (route `/scan`). Composes `<ScanControls>` (scan options +
+ * multi-page batching) and `<FileList>` (saved scans). Loads the file list
+ * via the scan store (`GET /api/v1/scans`) on mount and on "Refresh".
+ */
 import { onMounted }     from 'vue'
 import { RefreshCwIcon } from 'lucide-vue-next'
 import AppShell  from '@/components/layout/AppShell.vue'

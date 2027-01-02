@@ -64,6 +64,14 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * List of saved scans from the scan store with download and delete actions.
+ *
+ * Prop: `max` - maximum number of files shown (default 100; the dashboard
+ * passes a smaller number). Delete asks for confirmation, then calls
+ * `scanStore.deleteFile()` (→ `DELETE /api/v1/scans/:name`); downloads use
+ * the file's `url` from `GET /api/v1/scans`. No emits.
+ */
 import { computed }       from 'vue'
 import { DownloadIcon, Trash2Icon, FileTextIcon, ImageIcon, FileIcon } from 'lucide-vue-next'
 import { useScanStore }   from '@/stores/scan'

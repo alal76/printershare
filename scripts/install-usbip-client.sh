@@ -19,6 +19,27 @@
 #
 # Find <busid> by running on this host after install:
 #   sudo modprobe vhci-hcd && usbip list -r <server-ip>
+#
+# Environment variables: none (everything comes from the two arguments).
+#
+# Exit codes:
+#   0 — unit installed and enabled (attach itself may still have failed;
+#       the script prints how to inspect it — systemd keeps retrying)
+#   1 — not root, wrong argument count, invalid server-ip/busid, or the
+#       usbip binary could not be found after installing packages
+#
+# Side effects (root required):
+#   - apt installs linux-tools-generic, linux-tools-$(uname -r), hwdata,
+#     usbutils
+#   - loads vhci-hcd now and appends it to /etc/modules for boot
+#   - symlinks the versioned usbip binary to /usr/local/sbin/usbip
+#   - writes /etc/systemd/system/usbip-attach@.service (template unit) and
+#     /etc/default/usbip-attach-<busid> (mode 600), then enables
+#     usbip-attach@<busid>.service
+#
+# Security: USB/IP (TCP 3240) is unauthenticated and unencrypted — only use
+# it on a trusted LAN or through a VPN. Both arguments are regex-validated
+# because they end up in a systemd EnvironmentFile.
 # ═══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 [[ $EUID -ne 0 ]] && { echo "Run as root: sudo bash $0 <server-ip> <busid>"; exit 1; }
@@ -53,6 +74,9 @@ if ! grep -q "^vhci-hcd" /etc/modules 2>/dev/null; then
 fi
 
 # ── 3. Locate usbip binary ────────────────────────────────────────────────
+# Ubuntu ships usbip under a kernel-versioned directory
+# (/usr/lib/linux-tools/<kver>/usbip); pick the newest and expose it on a
+# stable path so the systemd unit does not break on kernel upgrades.
 USBIP_PATH="$(find /usr/lib/linux-tools -name usbip 2>/dev/null | sort | tail -1)"
 [[ -z "$USBIP_PATH" ]] && { echo "ERROR: usbip not found after install."; exit 1; }
 ln -sf "$USBIP_PATH" /usr/local/sbin/usbip
@@ -66,6 +90,9 @@ if ! grep -q "${BUSID}:" <<<"$_usbip_list"; then
 fi
 
 # ── 5. Create attach-on-boot systemd unit ─────────────────────────────────
+# Template unit: one instance per remote busid. The heredoc is quoted
+# ('UNIT_EOF') so ${SERVER_IP}/${BUSID} stay literal here and are expanded
+# by systemd from the per-instance EnvironmentFile written below.
 UNIT="/etc/systemd/system/usbip-attach@.service"
 echo "==> Creating $UNIT..."
 cat > "$UNIT" <<'UNIT_EOF'

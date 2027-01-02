@@ -1,3 +1,5 @@
+# PrinterShare — runs printershare-scan-purge.service once a day
+# (Persistent=true catches up after downtime).
 [Unit]
 Description=Daily PrinterShare scan retention purge
 

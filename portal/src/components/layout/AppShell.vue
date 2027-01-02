@@ -18,6 +18,11 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Page layout used by every authenticated view: desktop `<Sidebar>`,
+ * `<TopBar>` with the page title, scrollable main area (default slot) and
+ * mobile `<BottomNav>`. Prop: `title` (forwarded to the top bar).
+ */
 import Sidebar   from '@/components/layout/Sidebar.vue'
 import TopBar    from '@/components/layout/TopBar.vue'
 import BottomNav from '@/components/layout/BottomNav.vue'

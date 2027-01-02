@@ -43,7 +43,17 @@
 #  Output:
 #    stdout: deduplicated list of apt packages to install (one per line)
 #    stderr: human-readable progress (info / warn lines)
-#    exit code: 0 on success, non-zero if jq or the catalogue is missing
+#    exit code: 0 on success. A missing jq / lsusb / catalogue is reported
+#               as a warning and still exits 0 (so callers under `set -e`,
+#               e.g. the hotplug timer, are never aborted by it); any other
+#               unexpected command failure exits non-zero via `set -e`.
+#
+#  Side effects (needs root unless APPLY_BLACKLIST=0):
+#    - may edit /etc/sane.d/dll.conf and /etc/sane.d/<backend>.conf
+#      (one-off backup <backend>.conf.pre-quirks-repair when repairing)
+#    - may bind a PPD to an existing CUPS queue via `lpadmin -P`
+#    - writes a transient /tmp/.adq-lpadmin-err while calling lpadmin
+#    - never installs packages itself (it only prints their names)
 #
 #  Example:
 #    pkgs=$(scripts/apply-device-quirks.sh) && \

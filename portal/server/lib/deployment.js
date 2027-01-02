@@ -24,7 +24,11 @@
 
 const { spawn, spawnSync } = require('node:child_process');
 
-/** @type {'docker' | 'native'} */
+/**
+ * Resolve the deployment mode once at module load (it cannot change at
+ * runtime — switching requires a reinstall).
+ * @returns {'docker' | 'native'}
+ */
 function detectMode() {
   const explicit = (process.env.DEPLOYMENT_MODE || '').toLowerCase();
   if (explicit === 'native' || explicit === 'docker') return explicit;
@@ -56,12 +60,18 @@ const SERVICE_MAP = {
   tailscale:   { container: 'ps-tailscale',   unit: 'tailscaled.service',            compose: 'tailscale' },
 };
 
+/** @returns {boolean} true when services run as systemd units on this host. */
 function isNative() { return MODE === 'native'; }
+/** @returns {boolean} true when services run as Docker Compose containers. */
 function isDocker() { return MODE === 'docker'; }
 
 /**
  * Build the argv that should be passed to spawn/spawnSync to run a CUPS
  * CLI command in the current deployment mode.
+ *
+ * In Docker mode the portal container needs the Docker socket mounted for
+ * `docker exec ps-cups …` to work. The args are always passed as an argv
+ * array — callers must use spawn/spawnSync without `shell: true`.
  *
  * @param {string[]} cupsArgs e.g. ['lpstat', '-p']
  * @returns {{ cmd: string, args: string[] }}
@@ -87,7 +97,9 @@ function scanCmd(scanArgs) {
  * Run a CUPS CLI command synchronously.
  * @param {string[]} cupsArgs
  * @param {number}   [timeout=10000]
- * @returns {string}
+ * @returns {string} trimmed stdout
+ * @throws {Error} spawn error (ENOENT/timeout) or non-zero exit (message is
+ *                 stderr truncated to 400 chars)
  */
 function runCupsSync(cupsArgs, timeout = 10_000) {
   const { cmd, args } = cupsCmd(cupsArgs);
@@ -103,7 +115,9 @@ function runCupsSync(cupsArgs, timeout = 10_000) {
  * Run a SANE / scanimage command synchronously.
  * @param {string[]} scanArgs
  * @param {number}   [timeout=10000]
- * @returns {string}
+ * @returns {string} trimmed stdout
+ * @throws {Error} spawn error (ENOENT/timeout) or non-zero exit (message is
+ *                 stderr truncated to 400 chars)
  */
 function runScanSync(scanArgs, timeout = 10_000) {
   const { cmd, args } = scanCmd(scanArgs);
@@ -173,7 +187,13 @@ function serviceConfigured(name) {
  * @param {'start'|'stop'|'restart'} action
  * @param {string} name
  * @param {number} [timeout=30000]
- * @returns {{ ok: boolean, message?: string }}
+ * @returns {{ ok: boolean, message?: string }} never throws; failures are
+ *          reported via `ok: false` + a truncated stderr message
+ *
+ * Security: `name` is only ever used as a lookup key into SERVICE_MAP, so
+ * the unit/container/compose names passed to systemctl/docker come from
+ * this file, never from the request. Native mode needs the portal to be
+ * allowed to run `systemctl <action>` (root or a polkit/sudo rule).
  */
 function _serviceAction(action, name, timeout = 30_000) {
   const entry = SERVICE_MAP[name];
@@ -195,11 +215,23 @@ function _serviceAction(action, name, timeout = 30_000) {
   return { ok: true };
 }
 
-/** @param {string} name  @param {number} [timeout] */
+/**
+ * Start a service. @see _serviceAction
+ * @param {string} name  @param {number} [timeout]
+ * @returns {{ ok: boolean, message?: string }}
+ */
 function startService(name, timeout = 30_000)   { return _serviceAction('start',   name, timeout); }
-/** @param {string} name  @param {number} [timeout] */
+/**
+ * Stop a service. @see _serviceAction
+ * @param {string} name  @param {number} [timeout]
+ * @returns {{ ok: boolean, message?: string }}
+ */
 function stopService(name, timeout = 30_000)    { return _serviceAction('stop',    name, timeout); }
-/** @param {string} name  @param {number} [timeout] */
+/**
+ * Restart a service. @see _serviceAction
+ * @param {string} name  @param {number} [timeout]
+ * @returns {{ ok: boolean, message?: string }}
+ */
 function restartService(name, timeout = 30_000) { return _serviceAction('restart', name, timeout); }
 
 /**
@@ -212,6 +244,9 @@ function restartService(name, timeout = 30_000) { return _serviceAction('restart
  * @param {string} name   Logical service key.
  * @param {number} [lines=200]
  * @returns {import('node:child_process').ChildProcess}
+ * @throws {Error} for an unknown service or one absent in this mode. The
+ *         caller owns the child and must kill() it when the consumer goes
+ *         away (`-f` never exits on its own).
  */
 function streamLogs(name, lines = 200) {
   const entry = SERVICE_MAP[name];

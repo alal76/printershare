@@ -4,6 +4,20 @@
 # configured rclone remote (Google Drive, OneDrive).
 #
 # Usage: scan-save-upload.sh <path-to-file>
+#
+# Environment variables:
+#   RCLONE_GDRIVE_REMOTE    rclone remote name for Google Drive (default gdrive)
+#   RCLONE_ONEDRIVE_REMOTE  rclone remote name for OneDrive     (default onedrive)
+#   (rclone reads its config from /root/.config/rclone, the rclone-config
+#    volume in docker-compose.yml)
+#
+# Exit codes: always 0 — a missing file or a failed/unconfigured remote is
+# only logged, so scanservjs never reports a finished scan as failed
+# because of the cloud upload.
+#
+# Side effects: copies the file (never moves/deletes it) to
+# <remote>:Scans/YYYY-MM-DD/ on each configured remote; network access.
+# The local copy in the scans directory is left for Samba/NFS/portal.
 set -euo pipefail
 
 FILE="${1:-}"

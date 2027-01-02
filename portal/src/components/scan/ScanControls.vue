@@ -233,6 +233,25 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Scan options form and scan runner used by the Scan page.
+ *
+ * Options: output format/pipeline, resolution, colour mode, source
+ * (flatbed/ADF), optional filters, and a multi-page toggle for PDF.
+ * Choices are narrowed to what the default scanner supports when
+ * `GET /api/v1/scans/context` provides its capabilities.
+ *
+ * Scan modes (see `startScan()`):
+ * - single page    - one `POST /api/v1/scans/run`
+ * - ADF multi-page - one `POST /api/v1/scans/run` with `batch: 'auto'`
+ *   (scanservjs feeds every page)
+ * - flatbed multi-page - state machine idle → scanning → awaiting_next
+ *   (repeat) → combining; pages are merged into one PDF with
+ *   `POST /api/v1/scans/combine` (`deleteAfter: true` removes the pages).
+ *
+ * Refreshes the scan store's file list after each step; errors are toasts.
+ * No props, no emits.
+ */
 import { ref, computed, onMounted } from 'vue'
 import { ScanIcon, ChevronRightIcon } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -314,6 +333,11 @@ type BatchState = 'idle' | 'scanning' | 'awaiting_next' | 'combining'
 const batchState = ref<BatchState>('idle')
 const batchPages = ref<string[]>([])  // filenames of scanned pages
 
+/**
+ * Run one single-page scan with the current options.
+ * @returns File name of the saved page ('' if the server did not return one).
+ * @throws Error with HTTP status and the first 200 chars of the response body.
+ */
 async function doScan(): Promise<string> {
   const r = await fetch('/api/v1/scans/run', {
     method:  'POST',
@@ -339,6 +363,7 @@ async function doScan(): Promise<string> {
   return data.file?.name ?? ''
 }
 
+/** Entry point of the Scan button; dispatches to the mode (see header). */
 async function startScan() {
   // ADF auto-batch: single POST, scanservjs handles all pages
   if (opts.value.multiPage && isPdf.value && opts.value.source === 'ADF') {
@@ -374,6 +399,7 @@ async function startScan() {
   }
 }
 
+/** Flatbed batch: scan another page; stays in `awaiting_next` on error. */
 async function scanNextPage() {
   batchState.value = 'scanning'
   try {
@@ -387,6 +413,7 @@ async function scanNextPage() {
   }
 }
 
+/** Flatbed batch: merge the collected pages into one PDF, then reset. */
 async function finishBatch() {
   if (batchPages.value.length === 0) { cancelBatch(); return }
   batchState.value = 'combining'
@@ -412,12 +439,14 @@ async function finishBatch() {
   }
 }
 
+/** Abort a flatbed batch; already scanned pages stay as separate files. */
 function cancelBatch() {
   batchState.value = 'idle'
   batchPages.value = []
   scanStore.fetchFiles()
 }
 
+/** ADF batch: a single `batch: 'auto'` scan; scanservjs feeds every page. */
 async function runAdfBatch() {
   batchState.value = 'scanning'
   try {

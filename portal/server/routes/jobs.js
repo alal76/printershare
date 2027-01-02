@@ -18,6 +18,13 @@ const { spawnSync } = require('node:child_process');
 const { getJobStatus } = require('../lib/device-lock');
 const { cupsCmd } = require('../lib/deployment');
 
+/**
+ * Run `lpstat` (via cupsCmd, which prefixes `docker exec` in Docker mode)
+ * with an argv array — no shell.
+ * @param {string[]} args lpstat arguments
+ * @param {number} [timeout] ms
+ * @returns {string} trimmed stdout, or '' on any failure (CUPS down etc.)
+ */
 function runLpstat(args, timeout = 5_000) {
   const { cmd, args: cmdArgs } = cupsCmd(['lpstat', ...args]);
   const r = spawnSync(cmd, cmdArgs, { encoding: 'utf8', timeout });
@@ -25,6 +32,15 @@ function runLpstat(args, timeout = 5_000) {
   return (r.stdout || '').trim();
 }
 
+/**
+ * Parse one `lpstat -W …` output line
+ * ("Office_Laser-42  alice  102400  Mon 01 Jan 2027 10:00:00 AM UTC").
+ * A trailing completed/aborted/canceled word overrides `defaultState`.
+ * @param {string} line
+ * @param {string} defaultState state to assume when none is printed
+ * @returns {null | { id: string, name: string, state: string, size: number, created: string }}
+ *          null for lines that don't match the expected layout
+ */
 function parsePrintLine(line, defaultState) {
   const m = /^(\S+)-(\d+)\s+\S+\s+(\d+)\s+(.+?)(?:\s+(completed|aborted|canceled))?$/.exec(line.trim());
   if (!m) return null;
@@ -42,6 +58,7 @@ function parsePrintLine(line, defaultState) {
   };
 }
 
+/** @returns {Array<object>} active + held print jobs (see parsePrintLine). */
 function listPrintJobs() {
   const out = runLpstat(['-W', 'not-completed']);
   if (!out) return [];
@@ -51,6 +68,12 @@ function listPrintJobs() {
     .filter(Boolean);
 }
 
+/**
+ * GET /api/v1/jobs — combined print + scan job status for the dashboard.
+ * Read-only; requires a session (app.js middleware).
+ * @returns 200 `{ print: { jobs, count }, scan }`; 500 `{error}` only if
+ *          the lock telemetry throws (lpstat failures just yield no jobs).
+ */
 router.get('/', (_req, res) => {
   try {
     const print = listPrintJobs();

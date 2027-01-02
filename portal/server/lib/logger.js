@@ -26,6 +26,18 @@ const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const MIN_LEVEL = LEVELS[(process.env.LOG_LEVEL || 'info').toLowerCase()] ?? LEVELS.info;
 const JSON_FORMAT = (process.env.LOG_FORMAT || '').toLowerCase() === 'json';
 
+/**
+ * Write one log record if `level` passes the LOG_LEVEL filter.
+ * warn/error go to stderr, debug/info to stdout (journald tags stderr lines
+ * with a higher priority, so `journalctl -p warning` works as expected).
+ *
+ * @param {'debug'|'info'|'warn'|'error'} level
+ * @param {string} category subsystem tag
+ * @param {string} message  human-readable message
+ * @param {object} [meta]   extra key/value fields; JSON-encoded per value in
+ *                          text mode, spread into the object in JSON mode.
+ *                          Never pass secrets (passwords, tokens) here.
+ */
 function emit(level, category, message, meta) {
   if (LEVELS[level] < MIN_LEVEL) return;
   const stream = (level === 'error' || level === 'warn') ? process.stderr : process.stdout;
@@ -43,6 +55,13 @@ function emit(level, category, message, meta) {
 }
 
 /**
+ * Create a logger bound to a category. Each method takes
+ * `(message: string, meta?: object)`.
+ *
+ * @example
+ *   const log = makeLogger('devices');
+ *   log.info('Printer added', { queue: 'Office_Laser' });
+ *
  * @param {string} category short subsystem tag, e.g. 'http', 'audit', 'startup'
  * @returns {{ debug: Function, info: Function, warn: Function, error: Function }}
  */

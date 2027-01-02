@@ -45,6 +45,26 @@
 #      PRINTERSHARE_ALERT_WEBHOOK  optional URL; POSTed the status JSON when
 #                                  the overall state or any check changes
 #      SCANS_PATH, PORTAL_PORT, SCANSERVJS_URL (defaults match the installer)
+#      DOCTOR_STUCK_JOB_MIN  minutes before a queued job counts as stuck (15)
+#      /etc/printershare/portal.env is sourced first, so values set there
+#      (SCANS_PATH, PORT, ...) apply unless already exported.
+#
+# Exit codes:
+#   0 — run completed (check failures are reported in the JSON, not via the
+#       exit code), or another instance holds the lock (skipped silently)
+#   2 — unknown command-line option
+#   (no `set -e`: individual check failures must not abort the run)
+#
+# Side effects (runs as root from printershare-doctor.timer):
+#   - writes /var/lib/printershare/doctor.json (+ doctor-usb-reset.stamp,
+#     doctor-known-scanners.txt) and takes /run/printershare-doctor.lock
+#   - may restart cups / scanservjs / airsane / printershare-portal / nginx,
+#     cupsenable/cupsaccept queues, rewrite a broken /etc/sane.d/*.conf
+#     (backup *.pre-doctor), send USBDEVFS_RESET to the scanner, run
+#     apply-device-quirks.sh and fix-imagemagick-policy.sh
+#   - briefly creates a probe PDF in SCANS_PATH (removed again)
+#   - with --dry-run none of the above repairs happen and doctor.json is
+#     not written
 # ============================================================================
 set -uo pipefail
 
@@ -71,9 +91,15 @@ for a in "$@"; do
 done
 
 mkdir -p "$STATE_DIR"
+# Single-instance guard: fd 9 holds a non-blocking flock for the whole run;
+# a second timer tick while a slow run (scanimage -L can take ~90 s) is
+# still going just exits.
 exec 9>"$LOCK_FILE"
 flock -n 9 || exit 0
 
+# record(): append one check result; non-ok results are also logged.
+# fix(): wrapper for every repair command so --dry-run can veto it
+#        (returns 1 = "not fixed" under --dry-run).
 RESULTS=()   # lines: id<TAB>status<TAB>message   status: ok|fixed|warn|fail|skip
 log()    { logger -t "$LOG_TAG" "$*" 2>/dev/null || true; echo "$*"; }
 record() { RESULTS+=("$1"$'\t'"$2"$'\t'"${3//$'\t'/ }"); [[ "$2" != ok && "$2" != skip && "$2" != offline ]] && log "[$1] $2: $3"; return 0; }
@@ -174,6 +200,9 @@ check_cups_queues() {
     done
     # stuck jobs: oldest job older than STUCK_MIN while a printer IS attached
     local oldest now age
+    # lpstat -o prints the submit time in the locale's date format; the
+    # regex accepts both the "Thu 02 Jan 2027 10:00:00 AM UTC" and the
+    # "Thu Jan  2 10:00:00 2027" styles, which `date -d` can parse back.
     oldest="$(lpstat -o -W not-completed 2>/dev/null | head -1 | grep -oE '[A-Z][a-z]{2} [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} [AP]M [A-Z]+|[A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]{1,2} [0-9:]{8} [0-9]{4}')"
     if [[ -n "$oldest" ]] && usb_printer_present; then
         now=$(date +%s); age=$(( (now - $(date -d "$oldest" +%s 2>/dev/null || echo "$now")) / 60 ))
@@ -253,6 +282,9 @@ check_scanner_detect() {
     record scanner_detect fail "USB scanner attached ($(for i in $attached; do dev_name "$i"; done | paste -sd, -)) but no SANE backend lists it — driver missing or misconfigured"
 }
 
+# 21780 == USBDEVFS_RESET (_IO('U', 20)): same as `usbreset`, re-enumerates
+# the device without physically unplugging it. Needs write access to the
+# /dev/bus/usb node (root).
 usb_reset_node() { python3 -c 'import fcntl,os,sys; fd=os.open(sys.argv[1], os.O_WRONLY); fcntl.ioctl(fd, 21780, 0); os.close(fd)' "$1"; }  # USBDEVFS_RESET
 usb_node_for_id() { local l; l="$(lsusb -d "$1" 2>/dev/null | head -1)"; [[ -n "$l" ]] && printf '/dev/bus/usb/%s/%s\n' "$(awk '{print $2}' <<<"$l")" "$(awk '{print $4}' <<<"$l" | tr -d :)"; }
 reset_target() {  # /dev/bus/usb node for a SANE device name, across backend naming styles
@@ -335,6 +367,13 @@ check_pdf_pipeline
 check_portal_download
 check_disk
 
+# Build doctor.json. Shape (consumed by portal/server/lib/doctor-status.js
+# and /api/v1/health):
+#   overall        ok | warn | fail   (worst check; "fixed" still counts ok)
+#   printer/scanner {status: online|offline|error|not_configured|unknown,
+#                    message} — a friendly summary for the dashboard
+#   fixes_applied  ids of checks that repaired something this run
+#   checks         [{id, status, message}] raw results in run order
 PREV="$(cat "$STATUS_FILE" 2>/dev/null || echo '{}')"
 JSON="$(printf '%s\n' "${RESULTS[@]}" | python3 -c '
 import sys, json, time

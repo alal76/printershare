@@ -1,6 +1,14 @@
 // Beta test version v1.3.0
 import type { CupsPrinter } from '@/stores/devices'
 
+/**
+ * @composable usePrinterStatus
+ * @description Pure helpers that map a CUPS queue (as returned by
+ * `GET /api/v1/devices` → `printers[]`) onto the portal's generic status
+ * vocabulary and Tailwind colour classes. No reactive state, no API calls.
+ */
+
+/** Normalised status used by `<StatusBadge>` and the printer cards. */
 export type SvcStatus = 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'unknown'
 
 /**
@@ -9,6 +17,14 @@ export type SvcStatus = 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'un
  * for a printer" is defined in exactly one place.
  */
 export function usePrinterStatus() {
+  /**
+   * Classify a printer. Blocking IPP `printer-state-reasons` (out of paper,
+   * jam, empty toner/ink, open cover) win over the queue state, then
+   * "low" consumables, then the plain CUPS state.
+   *
+   * @param p - CUPS queue from the devices store.
+   * @returns Generic status for badges/colours.
+   */
   function printerStatus(p: CupsPrinter): SvcStatus {
     if (p.stateReasons.some(r => /media.empty|jam|toner.empty|ink.empty|cover.open|door.open/i.test(r))) return 'error'
     if (p.stateReasons.some(r => /media.low|toner.low|ink.low/i.test(r))) return 'warning'
@@ -18,12 +34,17 @@ export function usePrinterStatus() {
     return 'unknown'
   }
 
+  /**
+   * Human-readable status line: the printer's own status message when CUPS
+   * has one, otherwise the raw state ("disabled" is shown as "Paused").
+   */
   function printerLabel(p: CupsPrinter): string {
     if (p.statusMsg) return p.statusMsg
     if (p.state === 'disabled') return 'Paused'
     return p.state
   }
 
+  /** Tailwind background class for the printer icon tile. */
   function printerIconBg(p: CupsPrinter) {
     const s = printerStatus(p)
     if (s === 'error')   return 'bg-red-50'
@@ -34,6 +55,7 @@ export function usePrinterStatus() {
     return 'bg-gray-100'
   }
 
+  /** Tailwind text colour class for the printer icon glyph. */
   function printerIconColor(p: CupsPrinter) {
     const s = printerStatus(p)
     if (s === 'error')   return 'text-red-500'

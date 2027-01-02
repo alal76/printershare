@@ -1,6 +1,24 @@
 // Beta test version v1.3.0
 'use strict';
 
+/**
+ * @module server/routes/scans
+ * @description Scan file management and scan execution, mounted at
+ * /api/v1/scans (session auth required via app.js).
+ *
+ *   GET    /context        active scanner + its capabilities (from scanservjs)
+ *   POST   /run            run a scan via scanservjs under the USB device lock
+ *   POST   /combine        merge PDFs with pdfunite
+ *   GET    /               list files in SCANS_PATH (newest first, ≤100)
+ *   GET    /:filename      download/view a file
+ *   DELETE /:filename      delete a file
+ *
+ * Scanning itself is delegated to scanservjs (HTTP API); this module adds
+ * default-scanner selection, option coercion and CUPS/SANE USB hand-off
+ * (lib/device-lock). Every client-supplied filename goes through safeName()
+ * before touching the filesystem.
+ */
+
 const router = require('express').Router();
 const fs     = require('node:fs');
 const path   = require('node:path');
@@ -16,15 +34,32 @@ const SCANSERVJS_URL = process.env.SCANSERVJS_URL || (isNative() ? 'http://127.0
 
 const MAX_PREVIEW = 100; // max files to list
 
+// NOTE on route order: the fixed paths (/context, /combine, /run) must stay
+// distinct from the /:filename routes — GET /context is registered before
+// GET /:filename, and /combine and /run are POST-only, so they never collide.
+
 /** Safe basename — strip any path traversal */
 // Spaces are allowed: scanservjs names its output "scan_YYYY-MM-DD HH.MM.SS.pdf",
 // so mapping them to "_" made every download/delete of a real scan 404.
 // path.basename() already strips any directory component (no traversal).
+/**
+ * @param {string} name client-supplied file name
+ * @returns {string} basename with anything outside [A-Za-z0-9._ -] replaced
+ *          by "_". Results are always joined under SCANS_PATH, so even a
+ *          leading "-" can't be read as a CLI option by pdfunite (the path
+ *          is absolute).
+ */
 function safeName(name) {
   return path.basename(name).replaceAll(/[^a-zA-Z0-9._ -]/g, '_');
 }
 
-// GET /api/v1/scans/context — return scanner device capabilities from scanservjs
+/**
+ * GET /api/v1/scans/context — return scanner device capabilities from scanservjs
+ * Picks the remembered default scanner (lib/scanner-prefs) if scanservjs
+ * still lists it, else the first device.
+ * @returns 200 `{ device: { id, name, features, settings } | null }`;
+ *          502 if scanservjs answers non-2xx; 500 if it's unreachable.
+ */
 router.get('/context', async (_req, res) => {
   try {
     const r = await fetch(`${SCANSERVJS_URL}/api/v1/context`);
@@ -45,7 +80,16 @@ router.get('/context', async (_req, res) => {
   }
 });
 
-// POST /api/v1/scans/combine — merge multiple single-page PDFs into one using pdfunite
+/**
+ * POST /api/v1/scans/combine — merge multiple single-page PDFs into one using pdfunite
+ * Body: `{ files: string[], outputName?: string, deleteAfter?: boolean }`
+ * Inputs and output are sanitised with safeName() and confined to
+ * SCANS_PATH; pdfunite is spawned argv-only. An existing file with the same
+ * output name is overwritten. Sources are deleted only if `deleteAfter` is
+ * strictly `true` and the merge succeeded.
+ * @returns 200 `{ ok: true, name }`; 400 no files; 404 a source is missing;
+ *          500 pdfunite failed (stderr ≤300 chars).
+ */
 router.post('/combine', (req, res) => {
   const { files, outputName, deleteAfter } = req.body ?? {};
   if (!Array.isArray(files) || files.length === 0) {
@@ -71,7 +115,12 @@ router.post('/combine', (req, res) => {
   });
 });
 
-// GET /api/v1/scans — list files
+/**
+ * GET /api/v1/scans — list files
+ * Regular files only (no recursion), newest first, capped at MAX_PREVIEW.
+ * @returns 200 `{ files: [{ name, size, date, mimeType, url }] }` (empty if
+ *          SCANS_PATH doesn't exist); 500 on read errors.
+ */
 router.get('/', (_req, res) => {
   try {
     if (!fs.existsSync(SCANS_PATH)) return res.json({ files: [] });
@@ -96,7 +145,11 @@ router.get('/', (_req, res) => {
   }
 });
 
-// GET /api/v1/scans/:filename — download a file
+/**
+ * GET /api/v1/scans/:filename — download a file
+ * Served `inline` so PDFs/images open in the browser preview.
+ * @returns the file; 404 `{error}` if missing.
+ */
 router.get('/:filename', (req, res) => {
   const name = safeName(req.params.filename);
   const full = path.join(SCANS_PATH, name);
@@ -107,7 +160,10 @@ router.get('/:filename', (req, res) => {
   res.sendFile(full);
 });
 
-// DELETE /api/v1/scans/:filename
+/**
+ * DELETE /api/v1/scans/:filename — permanently delete a scan (no trash).
+ * @returns 204 on success; 404 `{error}` if missing.
+ */
 router.delete('/:filename', (req, res) => {
   const name = safeName(req.params.filename);
   const full = path.join(SCANS_PATH, name);
@@ -130,6 +186,7 @@ router.delete('/:filename', (req, res) => {
  *
  * @param {string} requested
  * @param {{options?: string[]}} feature
+ * @returns {string} an advertised option label, or `requested` unchanged
  */
 function coerceOption(requested, feature) {
   if (!feature || !Array.isArray(feature.options) || feature.options.length === 0) return requested;
@@ -152,6 +209,7 @@ function coerceOption(requested, feature) {
  *
  * @param {Record<string, unknown>} params
  * @param {{features?: Record<string, {options?: string[]}>}} device
+ * @returns {Record<string, unknown>} a shallow copy with coerced values
  */
 function coerceParams(params, device) {
   if (!device?.features) return params;
@@ -180,6 +238,12 @@ function coerceParams(params, device) {
  * lock, so SANE can see the device after CUPS released it) and uses the
  * first available device.  If `pipeline` is missing, the device's default
  * pipeline is used.
+ *
+ * @returns scanservjs' own status + JSON body (non-JSON bodies are wrapped
+ *          as `{ raw }`); 503 if /context fails; 404 if no scanner is
+ *          detected; 500 on network errors. The payload is forwarded to
+ *          scanservjs as-is (it validates its own parameters); it never
+ *          reaches a shell here.
  */
 router.post('/run', async (req, res) => {
   try {

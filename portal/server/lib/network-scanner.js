@@ -22,12 +22,17 @@
 
 const fs = require('node:fs');
 
+/** @returns {string} airscan.conf path (env AIRSCAN_CONF_PATH overrides, for tests). */
 function confPath() {
   return process.env.AIRSCAN_CONF_PATH || '/etc/sane.d/airscan.conf';
 }
 
+// One `name = value` line in [devices]; the name may be double-quoted (and
+// then contain spaces) or a bare token. Groups: 1 = quoted name, 2 = bare
+// name, 3 = value (URL, protocol  — or the word `disable`).
 const DEVICE_LINE_RE = /^\s*(?:"([^"]*)"|(\S+))\s*=\s*(.+?)\s*$/;
 
+/** @returns {string[]} airscan.conf split into lines (skeleton if missing). */
 function readLines() {
   try {
     return fs.readFileSync(confPath(), 'utf8').split('\n');
@@ -38,6 +43,12 @@ function readLines() {
   }
 }
 
+/**
+ * Overwrite airscan.conf (needs write access to /etc/sane.d — root natively).
+ * Not atomic; the file is tiny and only edited from the Devices page.
+ * @param {string[]} lines
+ * @throws {Error} on filesystem errors
+ */
 function writeLines(lines) {
   fs.writeFileSync(confPath(), lines.join('\n'));
 }
@@ -60,6 +71,10 @@ function stripComment(raw) {
 }
 
 /**
+ * List the statically-registered scanners in the [devices] section.
+ * A `"name" = disable` entry (used to hide an auto-discovered device) is
+ * returned with `disabled: true` and empty url/protocol. Protocol defaults
+ * to eSCL when omitted, matching sane-airscan.
  * @returns {{ name: string, url: string, protocol: string, disabled: boolean }[]}
  */
 function listNetworkScanners() {
@@ -87,6 +102,13 @@ function listNetworkScanners() {
  * @param {string} name      Display name (used as the config key).
  * @param {string} url       eSCL root URL or WSD device URL.
  * @param {'eSCL'|'WSD'} protocol
+ * @throws {Error} on filesystem errors
+ *
+ * The values are written into the config verbatim, so callers must
+ * validate them first (no quotes/newlines in the name, http(s) URL, known
+ * protocol) — otherwise a crafted name could inject extra config lines.
+ * routes/devices.js does this with SAFE_SCANNER_NAME / SAFE_SCANNER_URL.
+ * An existing entry with the same name is replaced in place.
  */
 function addNetworkScanner(name, url, protocol) {
   const lines = readLines();

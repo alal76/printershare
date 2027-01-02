@@ -32,6 +32,17 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Horizontal progress bar.
+ *
+ * Props:
+ * - `value`         - percentage 0-100 (default 0)
+ * - `label`         - optional caption above the bar
+ * - `showValue`     - show the numeric percentage
+ * - `indeterminate` - animated bar when progress is unknown
+ * - `color`         - 'primary' | 'green' | 'yellow' | 'red'
+ * No emits, no API calls.
+ */
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<{

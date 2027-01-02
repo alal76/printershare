@@ -11,6 +11,19 @@
 # Deleted-file details go to /var/log/printershare-scan-purge.log (rotated
 # by /etc/logrotate.d/printershare); a one-line summary also goes to the
 # journal via `logger` for `journalctl -t printershare-scan-purge`.
+#
+# Usage:       scan-purge.sh            (no arguments)
+# Environment (usually supplied by sourcing the portal env file):
+#   PORTAL_ENV            env file to source (default /etc/printershare/portal.env)
+#   SCANS_HOST_PATH       scans directory   (default /srv/printershare/scans)
+#   SCANS_RETENTION_DAYS  age in days       (default 14; 0/blank = never purge)
+# Exit codes:  0 normally (including "disabled" and "directory missing");
+#              non-zero only on unexpected errors (set -e), e.g. a
+#              non-numeric SCANS_RETENTION_DAYS.
+# Side effects: deletes regular files directly in SCANS_HOST_PATH whose
+#              mtime is older than the retention (subdirectories are not
+#              descended into); appends to the log file above. Needs write
+#              access to the scans dir and /var/log (runs as root via timer).
 # ============================================================================
 set -euo pipefail
 

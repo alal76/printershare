@@ -59,6 +59,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Desktop sidebar navigation: logo, dashboard link and the "manage"
+ * links (Devices, Scan, Print, Sharing, Drivers & setup, Documents) plus
+ * Settings; highlights the active route including nested paths.
+ * No props, no API calls.
+ */
 import { useRoute } from 'vue-router'
 import {
   PrinterIcon, ScanIcon, FileTextIcon, LayoutDashboardIcon,

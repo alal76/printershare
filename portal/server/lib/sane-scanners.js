@@ -88,7 +88,13 @@ async function collectSaneRaw() {
   return raw;
 }
 
-/** @param {string} raw */
+/**
+ * Parse raw `scanimage -L` output (from collectSaneRaw) into scanner
+ * descriptors. Lines that don't match the "device `id' is a VENDOR MODEL
+ * TYPE" shape (warnings, "No scanners were identified") are ignored.
+ * @param {string} raw
+ * @returns {Array<{device:string, vendor:string, model:string, type:string}>}
+ */
 function parseSaneScanners(raw) {
   const out = [];
   const re = /^device `([^']+)'\s+is\s+a\s+(\S+)\s+(.+?)\s+(\S+)\s*$/gm;

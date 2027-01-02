@@ -70,6 +70,19 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Login page (route `/login`). Shown by the router guard when portal
+ * authentication is enabled and there is no valid session.
+ *
+ * On mount it refreshes the auth state and, if auth is disabled or the user
+ * is already logged in, redirects straight to `?next=` (default `/dashboard`).
+ * On submit it calls `auth.login()` (→ `POST /api/v1/auth/login`, see
+ * `stores/auth.ts`) and redirects to `?next=` on success; server errors
+ * (bad credentials, rate limiting) are shown inline.
+ *
+ * Note: `?next=` is only used with `router.replace`, so it always stays an
+ * in-app route (no open redirect to external URLs).
+ */
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { LockIcon } from 'lucide-vue-next'

@@ -18,6 +18,43 @@
 # ============================================================================
 set -euo pipefail
 
+# ----------------------------------------------------------------------------
+#  (Kept below line 20 on purpose: --help prints lines 1-20 of this file.)
+#
+#  Usage:
+#    printershare.sh [--create|-c]          interactive: new CT (default)
+#    printershare.sh --update|-u <ctid>     refresh passthrough + reinstall
+#    printershare.sh --help|-h
+#
+#  Environment variables:
+#    LOCAL=1   running from a local clone: warn (and ask) if the checkout is
+#              behind origin/main before continuing.
+#    Everything else (CT id, hostname, resources, bridge, storage, repo
+#    URL/branch, root password) is prompted for in "Advanced settings"; the
+#    "Default settings" path uses the *_DEFAULT values below.
+#
+#  Exit codes:
+#    0 — CT created/updated and the in-CT installer finished (or --help)
+#    1 — not root / not a PVE node, bad argument, CT already exists (create)
+#        or missing (update), storage/template not found, pct rejected the
+#        config, or the in-CT clone/install failed
+#
+#  Side effects (root on the PVE host):
+#    - create: downloads the newest debian-12-standard template if missing,
+#      `pct create`s a PRIVILEGED container (unprivileged=0, nesting+keyctl,
+#      onboot=1) with DHCP networking, then starts it
+#    - rewrites the sentinel-delimited block in /etc/pve/lxc/<ctid>.conf
+#      (and removes older unmanaged copies of the same keys)
+#    - update: reboots (or starts) the CT so the new config applies
+#    - inside the CT: installs git/curl, clones or hard-resets
+#      /opt/printershare to origin/<branch>, runs scripts/proxmox/install.sh
+#
+#  Security: the passthrough block grants the CT all USB (189:*) and hidraw
+#  (180:*) devices and runs it AppArmor-unconfined (needed for usbfs
+#  ioctls). Treat the CT as having host-level access to USB hardware and
+#  keep its root password / portal credentials strong.
+# ----------------------------------------------------------------------------
+
 SCRIPT_VERSION="2"
 SENTINEL_BEGIN="# >>> printershare-passthrough >>>"
 SENTINEL_END="# <<< printershare-passthrough <<<"
@@ -177,6 +214,10 @@ run_in_ct_installer() {
         apt-get install -y --no-install-recommends curl ca-certificates git >/dev/null
     '
 
+    # repo_url / repo_branch are interpolated into the in-CT command string
+    # inside single quotes; they come from the operator's own prompt input
+    # on the PVE host (or the defaults), not from untrusted sources.
+    # An existing checkout is hard-reset, discarding local edits in the CT.
     msg_info "Cloning $repo_url ($repo_branch) into CT $ctid:/opt/printershare"
     pct exec "$ctid" -- bash -c "
         set -e

@@ -43,6 +43,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Renders the global toast queue from the toast store (teleported to
+ * `<body>`, top-right). Mounted once in `App.vue`; toasts are dismissed
+ * automatically by the store or manually via the close button. No props,
+ * no API calls.
+ */
 import { computed }     from 'vue'
 import { CheckCircleIcon, AlertTriangleIcon, XCircleIcon, InfoIcon, XIcon } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast'

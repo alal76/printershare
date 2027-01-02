@@ -4,7 +4,26 @@
 # deploy.sh — Pull latest code and restart the PrinterShare portal (native/LXC only)
 #
 # Usage:
-#   ./scripts/deploy.sh
+#   ./scripts/deploy.sh        (run from the repository root, as root)
+#
+# Steps: git pull --ff-only → rebuild the Vue portal (npm ci + build, then
+# copy dist/ to portal/public/ which the Express server serves) → restart
+# printershare-portal.service → run health-check.sh against it.
+#
+# Environment variables: none of its own; PORTAL_HOST / PORTAL_PORT are
+# passed through to health-check.sh.
+#
+# Exit codes:
+#   0 — deployed and healthy
+#   1 — service unit missing, health check failed, or any step failed
+#       (set -euo pipefail; git refuses non-fast-forward pulls)
+#
+# Side effects: updates the git checkout, replaces portal/node_modules and
+# portal/public, restarts the portal service (brief portal downtime; CUPS
+# printing itself is unaffected).
+#
+# Note: the `cd portal` and `git pull` steps use the current directory,
+# not REPO_ROOT, so the script must be started from the repo root.
 # ────────────────────────────────────────────────────────────────
 
 set -euo pipefail

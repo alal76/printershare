@@ -5,6 +5,31 @@ REM  client-windows.bat  —  Connect a Windows client to printershare
 REM
 REM  Usage: Double-click, or in an Admin command prompt:
 REM           client-windows.bat <SERVER_IP>
+REM
+REM  Purpose: interactive menu for Windows clients:
+REM    1  map the Samba share \\SERVER\Scans as drive Z: (persistent)
+REM    2  add a printer: first tries the portal's generated PowerShell
+REM       installer (/api/v1/setup/printers/NAME/install.ps1, which picks
+REM       the right driver); if that is unreachable (e.g. portal login
+REM       required) it falls back to the built-in "Microsoft PS Class
+REM       Driver" on an IPP port http://SERVER:631/printers/NAME
+REM    3  USB/IP client instructions (usbipkit / usbip-win)
+REM    4  open the portal in the default browser
+REM
+REM  Environment variables: none read; SERVER_IP, SMB_USER, SMB_PASS,
+REM  PNAME and CHOICE are set locally (setlocal) from the prompts.
+REM  PNAME is passed to PowerShell through the environment ($env:PNAME)
+REM  rather than pasted into the command text.
+REM
+REM  Exit codes: 0 when quitting via Q.
+REM
+REM  Side effects: deletes any existing Z: mapping before re-mapping it;
+REM  Windows may remember the Samba credentials; the printer step
+REM  downloads printershare-setup.ps1 to TEMP and runs it with
+REM  ExecutionPolicy Bypass (only use this against your own server);
+REM  Add-PrinterDriver/Add-Printer need an elevated (Admin) prompt.
+REM  Default Samba credentials offered (scanner / scanner123) are the
+REM  legacy demo values - enter the ones configured on your server.
 REM ═══════════════════════════════════════════════════════════════════════════
 setlocal EnableDelayedExpansion
 

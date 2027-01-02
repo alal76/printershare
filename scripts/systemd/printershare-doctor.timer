@@ -1,3 +1,6 @@
+# PrinterShare — runs printershare-doctor.service every 2 minutes
+# (first run 2 min after boot). The doctor script flocks itself, so a
+# slow run overlapping the next tick is harmless.
 [Unit]
 Description=Run the PrinterShare self-check every 2 minutes
 

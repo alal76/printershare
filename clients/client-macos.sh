@@ -2,6 +2,33 @@
 # Beta test version v1.3.0
 # Connect a macOS client to the printershare server.
 # Usage: bash client-macos.sh <SERVER_IP> [smb|nfs|printer|usbip|all]
+#
+# Purpose: helper for macOS clients; without an action it shows a menu.
+#   smb      open smb://<server>/Scans in Finder and print a mount_smbfs line
+#   nfs      mount <server>:/exports/scans at /Volumes/Scans-NFS (sudo;
+#            resvport because Linux NFS servers require a privileged port)
+#   printer  point at the portal's /setup installers / AirPrint, or create
+#            a local IPP Everywhere queue "<name>_lan" via lpadmin (sudo)
+#   usbip    print USB/IP instructions only (no maintained native client
+#            on macOS; installs Homebrew usbutils if brew is present)
+#   all      all of the above
+#
+# Environment variables:
+#   SMB_USER   Samba user     (default: scanner)
+#   SMB_PASS   Samba password (default: scanner123 — legacy demo value; set
+#              it to the password configured on your server)
+#
+# Exit codes:
+#   0 — action finished (or "q" in the menu)
+#   1 — SERVER_IP missing
+#   other non-zero — a failing sudo/mount/lpadmin step (set -e)
+#
+# Side effects: prompts for sudo for the NFS mount and lpadmin; adds a CUPS
+# queue and makes it the default printer. Run as a normal user (not root).
+#
+# Security: the smb:// URL passed to `open` and the printed mount_smbfs
+# line contain SMB_PASS in clear text (visible in shell history / process
+# list); prefer letting Finder prompt and store it in the Keychain.
 set -euo pipefail
 
 SERVER_IP="${1:-}"

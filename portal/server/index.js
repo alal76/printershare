@@ -23,6 +23,10 @@ const { makeLogger } = require('./lib/logger');
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const log = makeLogger('startup');
 
+// Bind on all interfaces: the portal is meant to be reached from other LAN
+// machines (in Docker, nginx proxies to it; natively it's exposed directly).
+// Access control is enforced inside the app (session auth middleware in
+// app.js), not by the bind address.
 app.listen(PORT, '0.0.0.0', () => {
   const cupsDefault = MODE === 'native' ? '127.0.0.1' : 'host.docker.internal';
   log.info('Listening', {

@@ -9,5 +9,9 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * White rounded card container. Prop `padding` (default true) adds inner
+ * padding; default slot = content. No emits, no API calls.
+ */
 withDefaults(defineProps<{ padding?: boolean }>(), { padding: true })
 </script>

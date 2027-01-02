@@ -1,6 +1,23 @@
 // Beta test version v1.3.0
 'use strict';
 
+/**
+ * @module server/routes/services
+ * @description Service lifecycle and optional-component installer, mounted
+ * at /api/v1/services (session auth required via app.js).
+ *
+ *   GET  /components                 optional add-ons + installed flag
+ *   POST /components/:name/install   install Tailscale / rclone (native only)
+ *   POST /:name/{start,stop,restart} lifecycle of a SERVICE_MAP service
+ *
+ * Security: every name from the URL is checked against a fixed allow-list
+ * (COMPONENT_DEFS / SERVICE_MAP keys) before use, and all commands are
+ * argv-only spawns. Installs run as the portal's user — natively that is
+ * root, since they write apt sources, systemd drop-ins and /usr/local/bin.
+ * Any authenticated user can trigger them, so the portal should not be
+ * exposed without auth enabled.
+ */
+
 const router = require('express').Router();
 const { spawn, spawnSync } = require('node:child_process');
 const fs   = require('node:fs');
@@ -8,6 +25,7 @@ const os   = require('node:os');
 const { startService, stopService, restartService, SERVICE_MAP, isNative } = require('../lib/deployment');
 const { DOTENV_PATH } = require('../lib/env');
 
+// Allow-list for the lifecycle routes below.
 const ALLOWED_SERVICES = new Set(Object.keys(SERVICE_MAP));
 
 // ── Optional component definitions ──────────────────────────────────────────
@@ -22,6 +40,11 @@ const COMPONENT_DEFS = {
   },
 };
 
+/**
+ * Is the component's binary on PATH? (`which`, argv-only)
+ * @param {string} name COMPONENT_DEFS key
+ * @returns {boolean}
+ */
 function detectComponent(name) {
   const bins = { tailscale: 'tailscale', rclone: 'rclone' };
   const bin = bins[name];
@@ -30,7 +53,11 @@ function detectComponent(name) {
   return r.status === 0 && Boolean(r.stdout.trim());
 }
 
-// GET /api/v1/services/components
+/**
+ * GET /api/v1/services/components
+ * @returns 200 `{ components: [{ name, label, description, installed }], native }`
+ *          — `native` tells the UI whether the Install button can work.
+ */
 router.get('/components', (_req, res) => {
   const components = Object.entries(COMPONENT_DEFS).map(([name, def]) => ({
     name,
@@ -41,7 +68,15 @@ router.get('/components', (_req, res) => {
   res.json({ components, native: isNative() });
 });
 
-// POST /api/v1/services/components/:name/install
+/**
+ * POST /api/v1/services/components/:name/install
+ * Long-running (apt/curl; up to several minutes) but async, so other
+ * requests keep being served meanwhile.
+ * @param {string} req.params.name 'tailscale' | 'rclone'
+ * @returns 200 `{ ok: true, installed }`; 400 unknown component or Docker
+ *          mode (components are separate containers there); 500 `{error}`
+ *          with the failing command's output (≤500 chars).
+ */
 router.post('/components/:name/install', async (req, res) => {
   const { name } = req.params;
   if (!COMPONENT_DEFS[name]) {
@@ -66,6 +101,10 @@ router.post('/components/:name/install', async (req, res) => {
  * curl downloads) can run for minutes — spawnSync would block the entire
  * Node event loop, freezing every other in-flight request on the portal
  * for that whole duration.
+ * @param {string} cmd @param {string[]} args argv (no shell unless cmd is
+ *        literally 'bash', which is only used with a fixed script)
+ * @param {number} [timeout=120000] ms; the child is killed on expiry
+ * @returns {Promise<string>}
  */
 function runCmd(cmd, args, timeout = 120_000) {
   return new Promise((resolve, reject) => {
@@ -89,6 +128,11 @@ function runCmd(cmd, args, timeout = 120_000) {
   });
 }
 
+/**
+ * Distro id + codename from /etc/os-release, used to pick the Tailscale apt
+ * repo. Defaults to debian/bookworm when unreadable.
+ * @returns {{ id: string, codename: string }}
+ */
 function getOsRelease() {
   let id = 'debian'; let codename = 'bookworm';
   try {
@@ -101,6 +145,11 @@ function getOsRelease() {
   return { id, codename };
 }
 
+/**
+ * Dispatch to the per-component installer.
+ * @param {string} name
+ * @returns {Promise<void>}
+ */
 function installComponent(name) {
   switch (name) {
     case 'tailscale':   return installTailscale();
@@ -116,6 +165,15 @@ function isLxc() {
   return false;
 }
 
+/**
+ * Install Tailscale from its official apt repo, enable tailscaled (with a
+ * userspace-networking drop-in inside LXC / without /dev/net/tun), and — if
+ * TAILSCALE_AUTH_KEY is present in the portal's .env — run `tailscale up`.
+ * Note the auth key is passed on the command line (briefly visible in the
+ * process list to other local users).
+ * @returns {Promise<void>}
+ * @throws {Error} if any download/apt/systemctl step fails
+ */
 async function installTailscale() {
   const { id, codename } = getOsRelease();
   const gpgPath  = '/usr/share/keyrings/tailscale-archive-keyring.gpg';
@@ -143,6 +201,8 @@ async function installTailscale() {
     const m = content.match(/^TAILSCALE_AUTH_KEY=(.+)/m);
     if (m) authKey = m[1].trim().replaceAll(/^["']|["']$/g, '');
   } catch { /* no .env yet */ }
+  // A value containing '•' is the masked placeholder the Settings UI shows,
+  // not a real key — skip it.
   if (authKey && !authKey.includes('\u2022')) {
     await runCmd('tailscale', ['up', `--authkey=${authKey}`, '--accept-routes'], 30_000).catch(() => {
       /* best-effort \u2014 component is still "installed" even if the initial connect fails */
@@ -150,11 +210,18 @@ async function installTailscale() {
   }
 }
 
+/** @returns {'arm64'|'amd64'} rclone download arch (other arches fall back to amd64). */
 function archSuffix() {
   if (os.arch() === 'arm64') return 'arm64';
   return 'amd64';
 }
 
+/**
+ * Install rclone: distro package first; if that fails, the official static
+ * build from downloads.rclone.org into /usr/local/bin (unpacked under /tmp).
+ * @returns {Promise<void>}
+ * @throws {Error} if both methods fail
+ */
 async function installRclone() {
   try {
     await runCmd('apt-get', ['install', '-y', '--no-install-recommends', 'rclone'], 120_000);
@@ -172,6 +239,17 @@ async function installRclone() {
 
 // ── Service lifecycle ───────────────────────────────────────────────────────
 
+/**
+ * Shared handler for the lifecycle routes.
+ * @param {(name: string) => { ok: boolean, message?: string }} action
+ *        startService / stopService / restartService from lib/deployment
+ * @param {import('express').Request} req  `req.params.name` must be a
+ *        SERVICE_MAP key
+ * @param {import('express').Response} res
+ * @returns 200 `{ ok: true }`; 400 unknown service; 500 `{error}` on failure.
+ *          Restarting 'portal' kills this very process, so the client may
+ *          see the connection drop instead of a response.
+ */
 function serviceAction(action, req, res) {
   const { name } = req.params;
   if (!ALLOWED_SERVICES.has(name)) {

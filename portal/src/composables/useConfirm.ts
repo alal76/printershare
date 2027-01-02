@@ -24,6 +24,7 @@
 
 import { ref } from 'vue'
 
+/** State of the currently open confirmation dialog (null when none). */
 export interface ConfirmPending {
   /** Message displayed to the user. */
   message: string
@@ -36,6 +37,9 @@ export interface ConfirmPending {
  *
  * Only one dialog can be pending at a time; a second call will immediately
  * resolve the previous one with `false`.
+ *
+ * @returns `pending` (reactive dialog state for the modal to render),
+ *          `confirm(message)` and `answer(value)`.
  */
 export function useConfirm() {
   const pending = ref<ConfirmPending | null>(null)

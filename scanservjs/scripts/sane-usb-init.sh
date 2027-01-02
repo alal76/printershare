@@ -27,6 +27,20 @@
 #    QUIRKS_FILE   Path to device-quirks.json  (default: /app/device-quirks.json)
 #    DLL_CONF      Path to dll.conf             (default: /etc/sane.d/dll.conf)
 #    SANE_DIR      Directory of backend confs   (default: /etc/sane.d)
+#
+#  Usage:        runs automatically at container start; manual run:
+#                  docker exec ps-scanservjs /etc/cont-init.d/01-sane-usb-init
+#  Exit codes:   always 0 on the normal paths (missing tools/catalogue are
+#                logged and skipped) so a quirk problem never blocks the
+#                container from starting.
+#  Side effects: edits files inside the container only (dll.conf, backend
+#                .conf files); they are recreated from the image on every
+#                container re-create, so the script re-applies each boot.
+#
+#  This is the container counterpart of scripts/apply-device-quirks.sh
+#  (native installs); keep the two in sync when the catalogue schema
+#  changes. Unlike that script it does not skip XML-format backend configs
+#  or reconcile CUPS PPDs.
 # ============================================================================
 set -euo pipefail
 
@@ -109,6 +123,7 @@ while read -r vid pid; do
     done < <(jq -r '.scan.sane_blacklist // [] | .[]' <<<"$rec")
   fi
 
+# lsusb line "Bus 001 Device 004: ID 04e8:344f Samsung ..." → "04e8 344f"
 done < <(lsusb 2>/dev/null \
   | grep -oE 'ID [0-9a-fA-F]{4}:[0-9a-fA-F]{4}' \
   | awk -F'[: ]' '{print $2, $3}')

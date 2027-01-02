@@ -24,11 +24,13 @@ const { makeLogger } = require('./logger');
 
 const log = makeLogger('wol');
 
+/** @returns {string} path of the IP→MAC cache JSON under PORTAL_DATA_DIR. */
 function macCachePath() {
   const dataDir = process.env.PORTAL_DATA_DIR || '/app/data';
   return path.join(dataDir, 'wol-mac-cache.json');
 }
 
+/** @returns {Record<string, string>} IP → MAC map; {} if missing/corrupt. */
 function readMacCache() {
   try {
     return JSON.parse(fs.readFileSync(macCachePath(), 'utf8'));
@@ -37,6 +39,10 @@ function readMacCache() {
   }
 }
 
+/**
+ * Persist the IP→MAC map. Best-effort, never throws.
+ * @param {Record<string, string>} cache
+ */
 function writeMacCache(cache) {
   try {
     const p = macCachePath();
@@ -52,6 +58,7 @@ const MAC_RE = /([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i;
  * @param {string} ip
  * @returns {string | null} lowercase colon-separated MAC, or null
  */
+// argv-only spawn: `ip` is passed as a single argument, never via a shell.
 function neighborLookup(ip) {
   const r = spawnSync('ip', ['neigh', 'show', ip], { encoding: 'utf8', timeout: 3000 });
   const m = MAC_RE.exec(r.stdout || '');
@@ -115,6 +122,9 @@ function sendMagicPacket(mac, port = 9) {
 
     const socket = dgram.createSocket('udp4');
     socket.once('error', err => { socket.close(); reject(err); });
+    // Bind to an ephemeral port first; setBroadcast() is only valid on a
+    // bound socket. 255.255.255.255 stays on the local segment (routers
+    // don't forward it), so WOL only reaches same-subnet devices.
     socket.bind(() => {
       socket.setBroadcast(true);
       socket.send(packet, port, '255.255.255.255', err => {
@@ -181,6 +191,8 @@ async function wakeIfUnreachable(host, port) {
     return { attempted: true, mac, wokeUp: false };
   }
 
+  // Poll for up to ~3 s (6 × 500 ms). Devices that take longer to boot will
+  // still receive the job — CUPS retries/queues it — we just report wokeUp=false.
   for (let i = 0; i < 6; i++) {
     await new Promise(r => setTimeout(r, 500));
     if (await quickProbe(host, port)) {

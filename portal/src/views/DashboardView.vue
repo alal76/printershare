@@ -547,6 +547,26 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Dashboard (route `/dashboard`, the default landing page).
+ *
+ * Sections: overall status bar, per-service health grid with start / stop /
+ * restart buttons, quick actions, system metrics (uptime, disk, host),
+ * device inventory (printers, scanners, USB), recent activity, active jobs,
+ * plus drill-down modals (scan files, print queue, service errors).
+ *
+ * Data sources / API endpoints:
+ * - system store: `GET /api/v1/health` (polled every 10 s while mounted),
+ *   `/api/v1/system/info`, `/api/v1/settings`, `/api/v1/wizard/state`
+ * - scan store `GET /api/v1/scans`; print store `GET /api/v1/printer/queue`,
+ *   `DELETE /api/v1/printer/jobs/:id`; devices store `GET /api/v1/devices`
+ *   (devices + queue refreshed every 30 s)
+ * - `GET /api/v1/jobs` (print + scan job snapshot, every 5 s)
+ * - `POST /api/v1/services/:name/:action` (service control; the server only
+ *   accepts known service names and actions)
+ *
+ * All timers are cleared in `onUnmounted`.
+ */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ScanIcon, PrinterIcon, UsbIcon, ShareIcon,
@@ -614,6 +634,11 @@ const errorServices = computed(() => {
     .map(([name, s]) => ({ name, status: s.status, message: s.message }))
 })
 
+/**
+ * Start/stop/restart a service via `POST /api/v1/services/:name/:action`.
+ * Tracks the in-flight action per service in `acting` (drives spinners).
+ * Errors are not toasted; the follow-up health refresh shows the real state.
+ */
 async function svcAction(name: string, action: 'start' | 'stop' | 'restart') {
   acting.value = { ...acting.value, [name]: action }
   try {
@@ -635,6 +660,7 @@ async function svcAction(name: string, action: 'start' | 'stop' | 'restart') {
   }
 }
 
+/** Poll `GET /api/v1/jobs` silently (no error toast every 5 s). */
 async function refreshJobs() {
   try {
     const data = await jobsApi.call('/api/v1/jobs', { silent: true })

@@ -2,6 +2,21 @@
 # Beta test version v1.3.0
 # CUPS container entrypoint
 # Starts D-Bus, Avahi, then CUPS, then registers IPP Everywhere printers
+#
+# Environment variables (set via docker-compose.yml):
+#   CUPSADMIN      CUPS web-admin user (default admin) — created as a system
+#                  user in the lpadmin group
+#   CUPSPASSWORD   its password (default "changeme" — change it; the compose
+#                  file maps CUPS_ADMIN_PASS from .env)
+#   IPP_USB_HOST / IPP_USB_PORT  where the ipp-usb container serves the
+#                  printer (default localhost:60000, host networking)
+#
+# Exit codes: the container exits with cupsd's exit status (`wait` below);
+# any failure before cupsd starts aborts the container (set -e).
+#
+# Side effects (inside the container only): sets the admin password via
+# chpasswd, starts dbus-daemon and avahi-daemon in the background, and
+# creates a "USB-Printer" IPP Everywhere queue when ipp-usb answers.
 set -euo pipefail
 
 CUPSADMIN="${CUPSADMIN:-admin}"
@@ -26,10 +41,13 @@ if command -v avahi-daemon &>/dev/null; then
 fi
 
 # ── Start CUPS in background, wait for it, then register printers ──
+# cupsd -f = foreground; backgrounded here so printers can be registered
+# once it answers, then the script `wait`s on it to stay PID-1-like.
 /usr/sbin/cupsd -f &
 CUPS_PID=$!
 
-# Wait for CUPS to be ready
+# Wait for CUPS to be ready (up to ~30 s; continues regardless — the
+# registration below then just fails to find CUPS and is skipped/logged)
 for i in $(seq 1 30); do
     curl -sf http://localhost:631/ >/dev/null 2>&1 && break
     sleep 1

@@ -1,3 +1,6 @@
+# PrinterShare — polls for USB device changes every 20 s.
+# A timer is used instead of a udev rule because udev does not run inside
+# unprivileged LXC containers; an unchanged USB set costs one lsusb call.
 [Unit]
 Description=Periodic PrinterShare USB hotplug driver check
 

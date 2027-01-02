@@ -250,6 +250,20 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Sharing page (route `/sharing`). Read-only help page showing how to reach
+ * the server's shares from each client OS:
+ *
+ * - File sharing (Samba) connection strings and NFS mount commands,
+ * - network printing (IPP/AirPrint) setup steps per platform,
+ * - remote access status (Tailscale).
+ *
+ * Service status comes from the system store's health data
+ * (`GET /api/v1/health`, polled elsewhere); paths are built from the
+ * hostname the browser used (`location.hostname`). Step strings contain a
+ * little markup and are rendered through `<SafeStepText>` (tag allow-list).
+ * `copy()` uses the Clipboard API and reports the result via toasts.
+ */
 import { ref, computed } from 'vue'
 import {
   FolderIcon, ServerIcon, PrinterIcon, CopyIcon, GlobeIcon,
