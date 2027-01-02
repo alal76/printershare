@@ -1,5 +1,5 @@
 #!/bin/bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # CUPS container entrypoint
 # Starts D-Bus, Avahi, then CUPS, then registers IPP Everywhere printers
 set -euo pipefail

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ============================================================================
 # scan-purge.sh — deletes scan files older than SCANS_RETENTION_DAYS.
 #

@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <WizardShell />
 </template>

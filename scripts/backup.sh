@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # backup.sh — Back up config + state to a timestamped archive.
 #

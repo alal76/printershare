@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # restore.sh — Restore a backup archive created by scripts/backup.sh.
 #

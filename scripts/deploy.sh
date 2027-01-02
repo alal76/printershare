@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # deploy.sh — Pull latest code and restart the PrinterShare portal (native/LXC only)
 #

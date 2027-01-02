@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 import { test, expect } from '@playwright/test'
 
 const MOCK_HEALTH = {

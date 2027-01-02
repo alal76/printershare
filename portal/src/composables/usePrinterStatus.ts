@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 import type { CupsPrinter } from '@/stores/devices'
 
 export type SvcStatus = 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'unknown'

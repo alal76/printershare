@@ -1,5 +1,5 @@
 #!/bin/bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ═══════════════════════════════════════════════════════════════════════════
 # install-usbip-server.sh
 #

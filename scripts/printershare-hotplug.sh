@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ============================================================================
 # printershare-hotplug.sh — re-checks the device-quirks catalogue whenever
 # the set of attached USB devices changes, and installs any newly-required

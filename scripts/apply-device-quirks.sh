@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ============================================================================
 #  apply-device-quirks.sh — consume portal/server/data/device-quirks.json and
 #  reconcile the host's SANE / CUPS configuration with the recorded fixes for
