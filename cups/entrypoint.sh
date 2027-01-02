@@ -6,8 +6,12 @@
 # Environment variables (set via docker-compose.yml):
 #   CUPSADMIN      CUPS web-admin user (default admin) — created as a system
 #                  user in the lpadmin group
-#   CUPSPASSWORD   its password (default "changeme" — change it; the compose
-#                  file maps CUPS_ADMIN_PASS from .env)
+#   CUPSPASSWORD   its password (compose maps CUPS_ADMIN_PASS from .env; if
+#                  empty a random password is generated, i.e. no default
+#                  password is ever left in place)
+#   PRINT_USER / PRINT_PASS  optional account for authenticated printing,
+#                  used when guest printing is off in the Security wizard
+#                  (cupsd.conf then requires `valid-user` for print jobs)
 #   IPP_USB_HOST / IPP_USB_PORT  where the ipp-usb container serves the
 #                  printer (default localhost:60000, host networking)
 #
@@ -20,7 +24,9 @@
 set -euo pipefail
 
 CUPSADMIN="${CUPSADMIN:-admin}"
-CUPSPASSWORD="${CUPSPASSWORD:-changeme}"
+CUPSPASSWORD="${CUPSPASSWORD:-}"
+PRINT_USER="${PRINT_USER:-}"
+PRINT_PASS="${PRINT_PASS:-}"
 IPP_USB_HOST="${IPP_USB_HOST:-localhost}"
 IPP_USB_PORT="${IPP_USB_PORT:-60000}"
 
@@ -28,7 +34,19 @@ IPP_USB_PORT="${IPP_USB_PORT:-60000}"
 if ! id "$CUPSADMIN" &>/dev/null; then
     useradd -r -G lpadmin,sys "$CUPSADMIN"
 fi
+if [[ -z "$CUPSPASSWORD" ]]; then
+    # No password configured: lock the account with a random one rather
+    # than falling back to a well-known default.
+    CUPSPASSWORD="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' )"
+fi
 echo "${CUPSADMIN}:${CUPSPASSWORD}" | chpasswd
+
+# ── Print user for authenticated printing (Security wizard) ───────
+# Only created when both values are set and the name is a safe Unix name.
+if [[ -n "$PRINT_USER" && -n "$PRINT_PASS" && "$PRINT_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+    id "$PRINT_USER" &>/dev/null || useradd -r -M -s /usr/sbin/nologin "$PRINT_USER"
+    printf '%s:%s\n' "$PRINT_USER" "$PRINT_PASS" | chpasswd
+fi
 
 # ── Start D-Bus (required by Avahi) ───────────────────────────────
 mkdir -p /run/dbus /var/run/dbus

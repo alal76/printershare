@@ -1,0 +1,30 @@
+# Keeps pinned versions current: base images in every Dockerfile, the
+# third-party images in docker-compose.yml, portal npm packages and the
+# GitHub Actions used by the workflows. Weekly, grouped to limit PR noise.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/portal", "/cups", "/ipp-usb", "/scanservjs", "/samba", "/nfs"]
+    schedule: { interval: weekly }
+    groups:
+      base-images: { patterns: ["*"] }
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule: { interval: weekly }
+    groups:
+      compose-images: { patterns: ["*"] }
+
+  - package-ecosystem: npm
+    directory: "/portal"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }

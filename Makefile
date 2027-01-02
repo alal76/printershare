@@ -32,8 +32,10 @@ setup: ## Create .env from template and host scan directory
 	    sed -e "s|^PORTAL_SECRET=.*|PORTAL_SECRET=$$(openssl rand -hex 32)|" \
 	        -e "s|^PAPERLESS_SECRET_KEY=.*|PAPERLESS_SECRET_KEY=$$(openssl rand -hex 32)|" \
 	        -e "s|^PAPERLESS_DB_PASS=.*|PAPERLESS_DB_PASS=$$(openssl rand -hex 24)|" \
+	        -e "s|^SAMBA_PASS=.*|SAMBA_PASS=$$(openssl rand -hex 12)|" \
+	        -e "s|^CUPS_ADMIN_PASS=.*|CUPS_ADMIN_PASS=$$(openssl rand -hex 12)|" \
 	        .env.example > .env; \
-	    echo "==> .env created with random secrets — set the passwords in it, then run: make build start"; \
+	    echo "==> .env created with random secrets. Next: make start, then complete the Security step of the Setup Wizard in the portal"; \
 	else \
 	    echo "==> .env already exists"; \
 	fi

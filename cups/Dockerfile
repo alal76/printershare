@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cups cups-bsd cups-filters cups-pdf cups-ipp-utils \
     foomatic-db-compressed-ppds foomatic-db-engine \
     printer-driver-gutenprint hplip \
-    avahi-daemon avahi-utils dbus libnss-mdns \
+    avahi-daemon avahi-utils dbus libnss-mdns iproute2 \
     ca-certificates curl wget \
     && if [ -n "$EXTRA_PACKAGES" ]; then \
          apt-get install -y --no-install-recommends $EXTRA_PACKAGES; \

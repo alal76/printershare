@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [portal, cups, ipp-usb, scanservjs]
+        image: [portal, cups, ipp-usb, scanservjs, samba, nfs]
 
     steps:
       - name: Checkout
@@ -88,6 +88,8 @@ jobs:
             ghcr.io/${{ github.repository }}/cups:${{ steps.version.outputs.VERSION }}
             ghcr.io/${{ github.repository }}/ipp-usb:${{ steps.version.outputs.VERSION }}
             ghcr.io/${{ github.repository }}/scanservjs:${{ steps.version.outputs.VERSION }}
+            ghcr.io/${{ github.repository }}/samba:${{ steps.version.outputs.VERSION }}
+            ghcr.io/${{ github.repository }}/nfs:${{ steps.version.outputs.VERSION }}
             ```
 
             ### Quick deploy
