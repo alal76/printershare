@@ -4,7 +4,7 @@
     class="bg-white rounded-2xl shadow-sm border border-gray-100"
     :class="[padding ? 'p-5' : '', $attrs.class]"
   >
-    <slot></slot>
+    <slot />
   </div>
 </template>
 

@@ -13,8 +13,8 @@
     <slot
       v-else-if="$slots.icon"
       name="icon"
-    ></slot>
-    <slot></slot>
+    />
+    <slot />
   </button>
 </template>
 

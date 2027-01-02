@@ -15,7 +15,8 @@ export default [
       'playwright-report/**',
       'test-results/**',
       '*.config.js',
-      'postcss.config.js',
+      'postcss.config.mjs',
+      'tailwind.config.mjs',
     ],
   },
 

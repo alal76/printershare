@@ -83,7 +83,8 @@ router.get('/state', (_req, res) => {
  * @returns 200 `{ ok: true, state }`; 400 if `step` is not a number.
  */
 router.post('/state', (req, res) => {
-  const { step, data } = req.body;
+  // Express 5 leaves req.body undefined when there is no JSON body.
+  const { step, data } = req.body ?? {};
   if (typeof step !== 'number') {
     return res.status(400).json({ error: 'step must be a number' });
   }

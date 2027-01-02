@@ -73,7 +73,7 @@ function parseHost(raw) {
   if (!value || value.length > 300) return null;
 
   let hostname;
-  let portStr = null;
+  let portStr;
   if (value.startsWith('[')) {
     const m = /^(\[[^\]]*\])(?::(\d{1,5}))?$/.exec(value);
     if (!m) return null;

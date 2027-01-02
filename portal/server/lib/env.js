@@ -53,7 +53,7 @@ const REDACT_PLACEHOLDER = '••••••••';
  */
 function readEnv(filePath = DOTENV_PATH, redact = false) {
   const result = {};
-  let content  = '';
+  let content;
 
   try {
     content = fs.readFileSync(filePath, 'utf8');

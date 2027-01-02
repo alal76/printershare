@@ -17,7 +17,7 @@
     <div class="flex flex-col flex-1 min-w-0 overflow-hidden">
       <TopBar :title="title" />
       <main class="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-6 pb-24 md:pb-6 lg:px-8">
-        <slot></slot>
+        <slot />
       </main>
     </div>
   </div>

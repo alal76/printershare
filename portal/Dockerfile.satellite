@@ -2,7 +2,7 @@
 # portal/Dockerfile.satellite — slim image for the PrinterShare SATELLITE role
 # (docs/satellite.md). Build context: ./portal.
 #
-# Contains only node:20-alpine, avahi-tools (avahi-browse, for discovering
+# Contains only node:26-alpine, avahi-tools (avahi-browse, for discovering
 # printers on the satellite's LAN) and the dependency-free satellite code
 # (server/satellite). No CUPS, no SANE, no npm packages. Multi-arch
 # (amd64, arm64, arm/v7) so it runs on a Raspberry Pi Zero 2 W.
@@ -14,7 +14,7 @@
 #     D-Bus socket is mounted read-only for avahi-browse;
 #   - /var/lib/printershare-satellite is a volume (pairing state, 0600).
 # ============================================================================
-FROM node:20-alpine
+FROM node:26-alpine
 
 RUN apk add --no-cache avahi-tools tini
 

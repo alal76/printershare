@@ -17,7 +17,7 @@
 #   - CUPSADMIN / CUPSPASSWORD env for the web-admin user (see entrypoint.sh)
 #   - build arg EXTRA_PACKAGES (from CUPS_EXTRA_PACKAGES) for extra drivers
 # ============================================================================
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL description="CUPS print server with AirPrint/Mopria (IPP Everywhere) for USB printer LAN sharing"
 
@@ -28,12 +28,13 @@ ARG EXTRA_PACKAGES=""
 
 # Print stack + drivers in one layer (apt lists removed to keep it small):
 #   cups, cups-bsd (lpr/lpq), cups-filters (PDF pipeline, driverless),
-#   cups-pdf (virtual PDF printer), cups-ipp-utils (ippfind/ipptool),
+#   printer-driver-cups-pdf (virtual PDF printer; the package was named
+#   cups-pdf before Ubuntu 26.04), cups-ipp-utils (ippfind/ipptool),
 #   foomatic + gutenprint + hplip (classic PPD drivers for many models),
 #   avahi/dbus/libnss-mdns (DNS-SD announcing and .local resolution),
 #   curl (HEALTHCHECK and the entrypoint's readiness probe).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    cups cups-bsd cups-filters cups-pdf cups-ipp-utils \
+    cups cups-bsd cups-filters printer-driver-cups-pdf cups-ipp-utils \
     foomatic-db-compressed-ppds foomatic-db-engine \
     printer-driver-gutenprint hplip \
     avahi-daemon avahi-utils dbus libnss-mdns iproute2 \

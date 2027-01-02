@@ -7,7 +7,7 @@
 # Three stages:
 #   1. builder       full npm install + `vite build` → /app/dist
 #   2. docker-tools  only used as a source for the docker + compose binaries
-#   3. runtime       node:20-alpine with production deps, the built SPA in
+#   3. runtime       node:26-alpine with production deps, the built SPA in
 #                    ./public and the Express server in ./server
 #
 # Runtime expectations (docker-compose.yml): /var/run/docker.sock is mounted
@@ -17,7 +17,7 @@
 # /scans, portal-data at /app/data, rclone-config, and drivers at /drivers.
 # ============================================================================
 # ── Stage 1: Build Vue frontend ────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -27,10 +27,10 @@ COPY . .
 RUN npm run build
 
 # ── Stage 2: Pull docker+compose binaries from official image ──────────────────
-FROM docker:27-cli AS docker-tools
+FROM docker:29-cli AS docker-tools
 
 # ── Stage 3: Runtime ───────────────────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:26-alpine
 
 # Docker CLI + Compose plugin (copied from official docker:cli image)
 COPY --from=docker-tools /usr/local/bin/docker /usr/local/bin/docker
