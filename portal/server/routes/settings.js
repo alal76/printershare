@@ -45,6 +45,7 @@ const ALLOWED_SETTINGS = new Set([
   'TAILSCALE_AUTH_KEY',
   'PORTAL_PUBLIC_SETUP',
   'PRINTERSHARE_HOST',
+  'PRINTERSHARE_TAILSCALE_HOST',
   'CUPS_PUBLIC_PORT',
   'COMPOSE_PROFILES',
   'RCLONE_GDRIVE_REMOTE',
@@ -110,6 +111,12 @@ function validateValue(key, val) {
   if (key === 'PRINTERSHARE_HOST' && val && !parseHost(val)) {
     throw new Error('PRINTERSHARE_HOST must be a hostname or IP address (optionally with :port)');
   }
+  if (key === 'PRINTERSHARE_TAILSCALE_HOST' && val) {
+    const h = parseHost(val);
+    if (!h || h.port !== null) {
+      throw new Error('PRINTERSHARE_TAILSCALE_HOST must be a hostname or IP address without a port');
+    }
+  }
   if (key === 'LOG_LEVEL' && val && !['debug', 'info', 'warn', 'error'].includes(String(val).toLowerCase())) {
     throw new Error('LOG_LEVEL must be one of debug, info, warn, error');
   }
@@ -152,7 +159,7 @@ router.get('/', (_req, res) => {
  * PATCH /api/v1/settings
  * Body: `{ KEY: value, ... }` — key-value pairs to update.
  * Hot-applied without restart: PORTAL_AUTH, PORTAL_PASS, PORTAL_PUBLIC_SETUP,
- * PRINTERSHARE_HOST, CUPS_PUBLIC_PORT, and (native mode) TAILSCALE_AUTH_KEY,
+ * PRINTERSHARE_HOST, PRINTERSHARE_TAILSCALE_HOST, CUPS_PUBLIC_PORT, and (native mode) TAILSCALE_AUTH_KEY,
  * which runs `tailscale up` in the background (key passed via a private
  * temp file, see lib/tailscale.js — never on the command line).
  * @returns 200 `{ ok: true }`; 400 `{ error }` if the body is not an object,
@@ -174,7 +181,7 @@ router.patch('/', (req, res) => {
       setRuntimeAuth(clean['PORTAL_AUTH'] === 'true');
     }
     // Drivers & setup options are read live from process.env.
-    for (const k of ['PORTAL_PUBLIC_SETUP', 'PRINTERSHARE_HOST', 'CUPS_PUBLIC_PORT']) {
+    for (const k of ['PORTAL_PUBLIC_SETUP', 'PRINTERSHARE_HOST', 'PRINTERSHARE_TAILSCALE_HOST', 'CUPS_PUBLIC_PORT']) {
       if (k in clean) process.env[k] = clean[k];
     }
     if ('PORTAL_PASS' in clean && clean['PORTAL_PASS']) {

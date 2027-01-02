@@ -11,6 +11,7 @@
  * GET /api/v1/setup/printers/:queue/install.sh        – macOS/Linux installer (lpadmin)
  * GET /api/v1/setup/printers/:queue/install.ps1       – Windows 10/11 PowerShell installer
  * GET /api/v1/setup/printers/:queue/install.bat       – .bat wrapper (ExecutionPolicy Bypass)
+ * GET /api/v1/setup/printers/:queue/airprint.mobileconfig – iPhone/iPad AirPrint profile
  * GET /api/v1/setup/printers/:queue/ppd               – the queue's PPD, as served by CUPS
  * GET /api/v1/setup/printers/:queue/drivers/:os/:file – admin-supplied vendor driver file
  *
@@ -19,6 +20,10 @@
  *
  * Hosts in generated URLs come from PRINTERSHARE_HOST (if set) or the
  * request's Host header, and are strictly validated (lib/setup-scripts).
+ * With `?via=tailscale` (every endpoint above) they come from
+ * PRINTERSHARE_TAILSCALE_HOST or the detected Tailscale MagicDNS name
+ * instead, for clients that use the printers over Tailscale (no Bonjour
+ * there, so printers are added by address).
  */
 
 const express = require('express');
@@ -29,6 +34,8 @@ const { runCupsSync } = require('../lib/deployment');
 const { collectSaneRaw, parseSaneScanners } = require('../lib/sane-scanners');
 const { lookupByMakeModel } = require('../lib/device-quirks');
 const S = require('../lib/setup-scripts');
+const { generateAirPrintProfile } = require('../lib/mobileconfig');
+const { tailscaleClientHost } = require('../lib/tailscale');
 
 const DEFAULT_DRIVERS_DIR = '/var/lib/printershare/drivers';
 const PPD_MAX_BYTES = 2 * 1024 * 1024;
@@ -147,6 +154,38 @@ function resolveHost(req) {
 }
 
 /**
+ * Host for tailnet clients (`?via=tailscale`): PRINTERSHARE_TAILSCALE_HOST,
+ * else the MagicDNS name / tailnet IP from the health route's cached
+ * `tailscale status --json`. Null when Tailscale isn't connected and
+ * nothing is configured.
+ * @param {() => { connected: boolean, ip: string | null, dnsName: string | null }} getStatus
+ */
+function resolveTailscaleHost(getStatus) {
+  return tailscaleClientHost({
+    configured: process.env.PRINTERSHARE_TAILSCALE_HOST || '',
+    status: getStatus(),
+    parseHost: S.parseHost,
+  });
+}
+
+/** Default Tailscale status provider (lazy require: avoids loading routes at import). */
+function defaultTailscaleStatus() {
+  try { return require('./health').tailscaleStatus(); } catch { return { connected: false, ip: null, dnsName: null }; }
+}
+
+/**
+ * ForceTLS for AirPrint profiles: when guest printing is off, CUPS requires
+ * authentication and (DefaultEncryption Required) TLS, so iOS must use IPPS.
+ * `?tls=1|0` overrides.
+ * @param {import('express').Request} req
+ */
+function airprintForceTls(req) {
+  if (req.query.tls === '1') return true;
+  if (req.query.tls === '0') return false;
+  return String(process.env.GUEST_PRINTING || '').toLowerCase() !== 'true';
+}
+
+/**
  * List admin-supplied driver files for one queue, keyed by OS.
  * Only regular files whose names pass validation are listed.
  * @param {string} queue
@@ -183,14 +222,34 @@ function vendorDriversFor(makeModel) {
 /**
  * Build the /api/v1/setup router. The data providers are injectable so
  * tests can run without CUPS/SANE; the default export uses the real ones.
- * @param {{ listQueues?: typeof listCupsQueues, listScanners?: typeof listScanners, fetchPpd?: typeof fetchPpdFromCups }} [deps]
+ * @param {{ listQueues?: typeof listCupsQueues, listScanners?: typeof listScanners, fetchPpd?: typeof fetchPpdFromCups,
+ *           tailscaleStatus?: typeof defaultTailscaleStatus }} [deps]
  * @returns {import('express').Router}
  */
 function createSetupRouter(deps = {}) {
   const getQueues   = deps.listQueues   || listCupsQueues;
   const getScanners = deps.listScanners || listScanners;
   const getPpd      = deps.fetchPpd     || fetchPpdFromCups;
+  const getTsStatus = deps.tailscaleStatus || defaultTailscaleStatus;
   const router = express.Router();
+
+  /**
+   * Host + portal base for this request: LAN (PRINTERSHARE_HOST / Host
+   * header) or, with `?via=tailscale`, the tailnet host.
+   * @returns {{ via: 'lan'|'tailscale', host: { hostname: string, port: number | null }, portalBase: string }
+   *           | { error: string, status: number }}
+   */
+  function target(req) {
+    if (req.query.via === 'tailscale') {
+      const ts = resolveTailscaleHost(getTsStatus);
+      if (!ts) return { status: 409, error: 'Tailscale is not connected and PRINTERSHARE_TAILSCALE_HOST is not set' };
+      const host = { hostname: ts.hostname, port: ts.port };
+      return { via: 'tailscale', host, portalBase: S.buildPortalBase(req.protocol, host) };
+    }
+    const host = resolveHost(req);
+    if (!host) return { status: 400, error: 'Invalid Host header — set PRINTERSHARE_HOST' };
+    return { via: 'lan', host, portalBase: S.buildPortalBase(req.protocol, host) };
+  }
 
   // Everything here is a download or a listing — never cache across users.
   router.use((_req, res, next) => {
@@ -208,13 +267,12 @@ function createSetupRouter(deps = {}) {
     return async (req, res) => {
       const { queue } = req.params;
       if (!S.isValidQueueName(queue)) return res.status(400).json({ error: 'Invalid queue name' });
-      const host = resolveHost(req);
-      if (!host) return res.status(400).json({ error: 'Invalid Host header — set PRINTERSHARE_HOST' });
+      const t = target(req);
+      if ('error' in t) return res.status(t.status).json({ error: t.error });
       const found = (await getQueues()).find(q => q.name === queue);
       if (!found) return res.status(404).json({ error: 'Printer not found' });
-      const portalBase = S.buildPortalBase(req.protocol, host);
-      const urls = S.buildPrinterUrls({ hostname: host.hostname, cupsPort: publicCupsPort(), queue, portalBase });
-      return handler(req, res, { queue, urls, printer: found });
+      const urls = S.buildPrinterUrls({ hostname: t.host.hostname, cupsPort: publicCupsPort(), queue, portalBase: t.portalBase, via: t.via });
+      return handler(req, res, { queue, urls, printer: found, target: t });
     };
   }
 
@@ -227,20 +285,23 @@ function createSetupRouter(deps = {}) {
 
   /**
    * GET /api/v1/setup — everything the Drivers & setup page renders.
-   * @returns 200 `{ host, portalBase, publicSetup, detectedOs, scanWebUrl,
-   *          printers: [{ name, info, makeModel, location, shared, urls,
-   *          vendorDrivers, localDrivers }], scanners: [{ device, vendor,
-   *          model, type }] }`; 400 if no valid host can be determined.
+   * Query: `via=tailscale` builds every URL for the tailnet host.
+   * @returns 200 `{ host, portalBase, via, tailscale: { available, host, source },
+   *          publicSetup, guestPrinting, detectedOs, scanWebUrl, printers: [{ name, info,
+   *          makeModel, location, shared, urls, vendorDrivers, localDrivers }],
+   *          scanners: [{ device, vendor, model, type }] }`; 400 if no valid
+   *          host can be determined; 409 for via=tailscale without a tailnet host.
    */
   router.get('/', async (req, res) => {
-    const host = resolveHost(req);
-    if (!host) return res.status(400).json({ error: 'Invalid Host header — set PRINTERSHARE_HOST' });
-    const portalBase = S.buildPortalBase(req.protocol, host);
+    const t = target(req);
+    if ('error' in t) return res.status(t.status).json({ error: t.error });
+    const { host, portalBase } = t;
+    const ts = resolveTailscaleHost(getTsStatus);
     const [queues, scanners] = await Promise.all([getQueues(), getScanners()]);
 
     const printers = queues.map((q) => ({
       ...q,
-      urls:          S.buildPrinterUrls({ hostname: host.hostname, cupsPort: publicCupsPort(), queue: q.name, portalBase }),
+      urls:          S.buildPrinterUrls({ hostname: host.hostname, cupsPort: publicCupsPort(), queue: q.name, portalBase, via: t.via }),
       vendorDrivers: vendorDriversFor(q.makeModel),
       localDrivers:  listLocalDrivers(q.name),
     }));
@@ -248,7 +309,10 @@ function createSetupRouter(deps = {}) {
     res.json({
       host:        host.hostname,
       portalBase,
+      via:         t.via,
+      tailscale:   { available: Boolean(ts), host: ts ? ts.hostname : null, source: ts ? ts.source : null },
       publicSetup: isPublicSetupEnabled(),
+      guestPrinting: String(process.env.GUEST_PRINTING || '').toLowerCase() === 'true',
       detectedOs:  S.detectOs(req.get('user-agent')),
       scanWebUrl:  `${portalBase}/scan/`,
       printers,
@@ -271,6 +335,29 @@ function createSetupRouter(deps = {}) {
   router.get('/printers/:queue/install.bat', withQueue((_req, res, { queue, urls }) => {
     sendScript(res, `printershare-${queue}.bat`, 'text/plain',
       S.generateBatWrapper({ queue, urls }));
+  }));
+
+  // GET …/airprint.mobileconfig — unsigned AirPrint profile for iPhone/iPad
+  // (LAN or ?via=tailscale host). iOS shows it as "Unverified"; see
+  // lib/mobileconfig.js. Content type makes Safari offer the install.
+  router.get('/printers/:queue/airprint.mobileconfig', withQueue((req, res, { queue, printer, target: t }) => {
+    let body;
+    try {
+      body = generateAirPrintProfile({
+        queue,
+        host:        t.host.hostname,
+        port:        publicCupsPort(),
+        forceTls:    airprintForceTls(req),
+        displayName: printer.info,
+        variant:     t.via,
+      });
+    } catch (err) {
+      return res.status(400).json({ error: String(err.message) });
+    }
+    const suffix = t.via === 'tailscale' ? '-tailscale' : '';
+    res.setHeader('Content-Type', 'application/x-apple-aspen-config');
+    res.setHeader('Content-Disposition', `attachment; filename="PrinterShare-${queue}${suffix}.mobileconfig"`);
+    return res.send(body);
   }));
 
   // GET …/ppd — the queue's PPD proxied from CUPS; 404 for driverless

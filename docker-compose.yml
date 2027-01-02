@@ -87,6 +87,7 @@ services:
       PORTAL_SECRET:       ${PORTAL_SECRET:-changeme-portal-secret}
       PORTAL_PUBLIC_SETUP: ${PORTAL_PUBLIC_SETUP:-false}
       PRINTERSHARE_HOST:   ${PRINTERSHARE_HOST:-}
+      PRINTERSHARE_TAILSCALE_HOST: ${PRINTERSHARE_TAILSCALE_HOST:-}
       DRIVERS_DIR:         /drivers
       # Security wizard flags read live by the portal (nginx auth_request for /scan/).
       GUEST_SCANNING:      ${GUEST_SCANNING:-false}
