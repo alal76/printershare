@@ -35,6 +35,22 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
   15 min), see online state, last contact, announcements and relays, and add
   shared-back printers as CUPS queues in one click.
 
+### Changed
+- **Dependency majors** (supersedes the Dependabot PRs): Express 5, Pinia 4,
+  Vue Router 5, @vueuse/core 15, Vite 8 (Rolldown) with @vitejs/plugin-vue 6,
+  Vitest 5 (`test.projects` in `vitest.config.ts` replaces the workspace file),
+  jsdom 31, ESLint 10 with @eslint/js 10 and eslint-plugin-vue 10.
+- Express 5: SPA fallback uses the `/{*splat}` route syntax; a final error
+  handler returns JSON (400 for malformed JSON bodies, 500 without a stack
+  trace) for errors and rejected async handlers; routes tolerate an absent
+  `req.body`.
+- **Node.js 22.12+ is now required** to build the portal (Vitest 5, jsdom 31,
+  Vite 8). CI runs on Node 24 and 26; the native and Proxmox installers
+  install Node 24 LTS and upgrade anything older than 22.
+- Base images: `node:26-alpine` (portal, satellite), `docker:29-cli`,
+  `ubuntu:26.04` (CUPS, ipp-usb; `cups-pdf` is now `printer-driver-cups-pdf`),
+  scanservjs 3.3.0. CI now also smoke-tests the satellite and CUPS images.
+
 ### Fixed
 - Loading or reloading `/scan` opened scanservjs instead of the portal's Scan
   page (nginx answered `/scan` with a redirect to its `/scan/` location, and

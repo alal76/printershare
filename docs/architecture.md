@@ -25,7 +25,7 @@ USB Printer/Scanner
 └──┴──────────┴────────────────────────────────────┘
 ```
 
-The portal is a **Vue 3 + TypeScript SPA** backed by an **Express 4** API server.
+The portal is a **Vue 3 + TypeScript SPA** backed by an **Express 5** API server.
 In the native or Proxmox LXC install, the portal process is managed by `systemd` (`printershare-portal.service`).
 
 ## How printing and scanning reach clients
