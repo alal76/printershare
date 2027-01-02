@@ -81,7 +81,7 @@ function parseLpoptions(out) {
  *          (empty if lpstat fails)
  */
 function listCupsQueues() {
-  let names = [];
+  let names;
   try {
     names = runCupsSync(['lpstat', '-e'], 5_000).split('\n').map(s => s.trim()).filter(Boolean);
   } catch {
@@ -196,7 +196,7 @@ function listLocalDrivers(queue) {
   for (const os of S.DRIVER_OSES) {
     const dir = S.driverPath(driversDir(), queue, os);
     if (!dir) continue;
-    let entries = [];
+    let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     const files = entries.filter(e => e.isFile() && S.isValidDriverFile(e.name)).map(e => e.name).sort();
     if (files.length) out[os] = files;

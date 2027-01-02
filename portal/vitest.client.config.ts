@@ -1,7 +1,7 @@
 // Beta test version v1.3.0
 import { defineConfig } from 'vitest/config'
 import vue  from '@vitejs/plugin-vue'
-import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Vitest configuration for the **client** project (Vue components + stores).
@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 export default defineConfig({
   plugins: [vue()],
   resolve: {
-    alias: { '@': resolve(__dirname, './src') },
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
     name:        'client',
@@ -22,11 +22,5 @@ export default defineConfig({
       'tests/unit/components/**/*.{test,spec}.ts',
     ],
     exclude: ['tests/e2e/**', 'node_modules/**'],
-    coverage: {
-      provider: 'v8',
-      include:  ['src/**/*.{ts,vue}'],
-      exclude:  ['src/main.ts', 'src/router/**'],
-      reporter: ['text', 'lcov', 'html'],
-    },
   },
 })

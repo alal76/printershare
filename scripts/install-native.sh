@@ -53,7 +53,7 @@ set -euo pipefail
 [[ $EUID -ne 0 ]] && { echo "Run as root: sudo bash $0"; exit 1; }
 
 SCANS_DIR="/srv/printershare/scans"
-NODE_VERSION="20"
+NODE_VERSION="24"   # LTS; the portal build (Vite 8) needs Node >= 22.12
 RCLONE_VERSION="v1.67.0"
 SCANSERVJS_DIR="/opt/scanservjs"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -105,7 +105,7 @@ apt-get install -y --no-install-recommends curl ca-certificates unzip git
 
 # ── Node.js ──────────────────────────────────────────────────────────────
 if ! command -v node &>/dev/null || \
-   [[ "$(node -e 'process.stdout.write(process.version.split(".")[0].replace("v",""))')" -lt 18 ]]; then
+   [[ "$(node -e 'process.stdout.write(process.version.split(".")[0].replace("v",""))')" -lt 22 ]]; then
     info "Installing Node.js ${NODE_VERSION} via NodeSource..."
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash -
     apt-get install -y nodejs

@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/alal76/printershare/main/scripts/in
 ```
 
 The installer:
-- Installs CUPS, sane-utils, scanservjs, pdfunite (poppler-utils), nginx, Node.js 20
+- Installs CUPS, sane-utils, scanservjs, pdfunite (poppler-utils), nginx, Node.js 24 LTS
 - Clones the repo to `/opt/printershare`
 - Prepares the environment and prints next steps
 - **To complete install:**

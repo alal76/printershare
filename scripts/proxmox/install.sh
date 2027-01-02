@@ -23,7 +23,7 @@
 #    REPO_URL / REPO_BRANCH / REPO_DIR   source repo (default upstream, main,
 #                                        /opt/printershare)
 #    SCANS_DIR=/srv/printershare/scans   scan output dir (Samba/NFS share)
-#    NODE_MAJOR=20                       NodeSource major (only if node < 18)
+#    NODE_MAJOR=24                       NodeSource major (only if node < 22)
 #    RCLONE_VERSION=v1.67.0
 #    SAMBA_USER=scanner / SAMBA_PASS     Samba account (password random
 #                                        unless given)
@@ -62,7 +62,7 @@ REPO_BRANCH="${REPO_BRANCH:-main}"
 REPO_DIR="${REPO_DIR:-/opt/printershare}"
 SCANS_DIR="${SCANS_DIR:-/srv/printershare/scans}"
 SCANSERVJS_DIR="/opt/scanservjs"
-NODE_MAJOR="${NODE_MAJOR:-20}"
+NODE_MAJOR="${NODE_MAJOR:-24}"   # LTS; the portal build (Vite 8) needs Node >= 22.12
 RCLONE_VERSION="${RCLONE_VERSION:-v1.67.0}"
 SAMBA_USER="${SAMBA_USER:-scanner}"
 # Generate a secure random Samba password unless caller pre-sets one. This
@@ -135,7 +135,7 @@ modprobe -r usblp 2>/dev/null || true
 
 # ── Node.js ─────────────────────────────────────────────────────────────────
 if ! command -v node >/dev/null || \
-   [[ "$(node -e 'process.stdout.write(process.version.split(".")[0].slice(1))')" -lt 18 ]]; then
+   [[ "$(node -e 'process.stdout.write(process.version.split(".")[0].slice(1))')" -lt 22 ]]; then
     info "Installing Node.js $NODE_MAJOR"
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - >/dev/null
     apt-get install -y nodejs >/dev/null

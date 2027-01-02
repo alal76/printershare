@@ -32,13 +32,13 @@
             </button>
           </div>
           <div class="p-5 overflow-y-auto">
-            <slot></slot>
+            <slot />
           </div>
           <div
             v-if="$slots.footer"
             class="px-5 pb-5 flex items-center justify-end gap-2 shrink-0"
           >
-            <slot name="footer"></slot>
+            <slot name="footer" />
           </div>
         </dialog>
       </div>

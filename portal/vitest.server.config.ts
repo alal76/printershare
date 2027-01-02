@@ -15,11 +15,5 @@ export default defineConfig({
       'tests/unit/server/**/*.{test,spec}.{ts,js}',
     ],
     exclude: ['tests/e2e/**', 'node_modules/**'],
-    coverage: {
-      provider: 'v8',
-      include:  ['server/**/*.js'],
-      exclude:  ['server/index.js'],
-      reporter: ['text', 'lcov', 'html'],
-    },
   },
 })

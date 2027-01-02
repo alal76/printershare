@@ -26,7 +26,7 @@ import { computed } from 'vue'
 type Status = 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'unknown'
 
 const props = withDefaults(defineProps<{
-  status: Status
+  status?: Status
   label?: string
 }>(), { status: 'unknown', label: '' })
 
