@@ -1,5 +1,5 @@
 #!/bin/bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # Connect a macOS client to the printershare server.
 # Usage: bash client-macos.sh <SERVER_IP> [smb|nfs|printer|usbip|all]
 set -euo pipefail
@@ -30,13 +30,17 @@ do_nfs() {
 }
 
 do_printer() {
-    echo "==> Add printer via System Settings -> Printers & Scanners -> + -> IP"
+    echo "==> Easiest: open http://${SERVER_IP}/setup (Drivers & setup) and download the"
+    echo "    macOS installer for your printer. Usually AirPrint finds it with no setup at all."
+    echo ""
+    echo "    Or add it via System Settings -> Printers & Scanners -> + -> IP"
     echo "    Protocol: IPP   Address: ${SERVER_IP}   Queue: /printers/<name>"
     echo ""
     echo "  Or via CLI:"
     lpstat -h "${SERVER_IP}:631" -a 2>/dev/null || true
     read -rp "  Enter CUPS queue name: " PNAME
-    lpadmin -h "${SERVER_IP}:631" -p "${PNAME}_lan" -E \
+    # No -h: the queue is created on this Mac, pointing at the server's queue.
+    sudo lpadmin -p "${PNAME}_lan" -E \
             -v "ipp://${SERVER_IP}:631/printers/${PNAME}" -m everywhere
     lpoptions -d "${PNAME}_lan"
     echo "==> Printer '${PNAME}_lan' added."

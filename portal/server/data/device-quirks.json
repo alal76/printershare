@@ -9,14 +9,20 @@
       "kind": "mfp",
       "print": {
         "ppd": "suld:Samsung_SCX-3400_Series.ppd.gz",
-        "packages": ["suld-driver2-1.00.39"],
+        "packages": [
+          "suld-driver2-1.00.39"
+        ],
         "uri_hint": "usb://Samsung/SCX-3400%20Series"
       },
       "scan": {
         "sane_backend": "smfp",
         "sane_usb_conf": false,
-        "sane_blacklist": ["xerox_mfp"],
-        "packages": ["suld-driver2-1.00.39"]
+        "sane_blacklist": [
+          "xerox_mfp"
+        ],
+        "packages": [
+          "suld-driver2-1.00.39"
+        ]
       },
       "apt_repo": {
         "keyring_url": "https://www.bchemnet.com/suldr/pool/debian/extra/su/suldr-keyring_4_all.deb",
@@ -25,57 +31,215 @@
       },
       "ipp_usb": false,
       "airsane": "ok",
-      "notes": "Samsung ULD (suld-driver2) provides both the PPD and the smfp SANE backend. xerox_mfp also claims this device but its sane_read() returns I/O errors on M-series Samsungs; sane-usb-init.sh comments xerox_mfp out of /etc/sane.d/dll.conf when smfp.conf is present. smfp requires explicit USB ID entries in smfp.conf (sane_usb_conf:true) because it does not enumerate via libusb like hpaio/pixma."
+      "notes": "Samsung ULD (suld-driver2) provides both the PPD and the smfp SANE backend. xerox_mfp also claims this device but its sane_read() returns I/O errors on M-series Samsungs; sane-usb-init.sh comments xerox_mfp out of /etc/sane.d/dll.conf when smfp.conf is present. smfp requires explicit USB ID entries in smfp.conf (sane_usb_conf:true) because it does not enumerate via libusb like hpaio/pixma.",
+      "vendor_drivers": [
+        {
+          "label": "HP support (Samsung printer drivers moved to HP)",
+          "url": "https://support.hp.com/us-en/drivers"
+        }
+      ],
+      "tested": {
+        "connection": "USB",
+        "print": true,
+        "scan": true,
+        "clients": "AirPrint (iOS/macOS), IPP Everywhere, Mopria, Windows generic PostScript, eSCL/AirScan via AirSane"
+      }
     },
     "04a9:*": {
       "name": "Canon (generic)",
       "make": "canon",
       "kind": "auto",
-      "print": { "packages": [] },
-      "scan":  { "sane_backend": "pixma", "packages": [] },
+      "print": {
+        "packages": []
+      },
+      "scan": {
+        "sane_backend": "pixma",
+        "packages": []
+      },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "Most modern Canon MFPs speak IPP-over-USB + eSCL; ipp-usb + sane-airscan cover them without vendor drivers."
+      "notes": "Most modern Canon MFPs speak IPP-over-USB + eSCL; ipp-usb + sane-airscan cover them without vendor drivers.",
+      "vendor_drivers": [
+        {
+          "label": "Canon support",
+          "url": "https://global.canon/en/support/"
+        }
+      ]
     },
     "03f0:*": {
       "name": "HP (generic)",
       "make": "hp",
       "kind": "auto",
-      "print": { "packages": ["hplip"] },
-      "scan":  { "sane_backend": "hpaio", "packages": ["libsane-hpaio"] },
+      "print": {
+        "packages": [
+          "hplip"
+        ]
+      },
+      "scan": {
+        "sane_backend": "hpaio",
+        "packages": [
+          "libsane-hpaio"
+        ]
+      },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "HPLIP is preferred over driverless for older HP devices. hplip-data ships PPDs for ~3000 models."
+      "notes": "HPLIP is preferred over driverless for older HP devices. hplip-data ships PPDs for ~3000 models.",
+      "vendor_drivers": [
+        {
+          "label": "HP support",
+          "url": "https://support.hp.com/us-en/drivers"
+        }
+      ]
     },
     "04b8:*": {
       "name": "Epson (generic)",
       "make": "epson",
       "kind": "auto",
-      "print": { "packages": ["printer-driver-escpr"] },
-      "scan":  { "sane_backend": "epson2", "packages": ["libsane-epson2", "epsonscan2"] },
+      "print": {
+        "packages": [
+          "printer-driver-escpr"
+        ]
+      },
+      "scan": {
+        "sane_backend": "epson2",
+        "packages": [
+          "libsane-epson2",
+          "epsonscan2"
+        ]
+      },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "Use Epson's escpr driver for current models; the older 'epson' backend has been removed from libsane. epsonscan2 (proprietary) covers ET / WF series; epson2 (SANE) covers older Perfection scanners."
+      "notes": "Use Epson's escpr driver for current models; the older 'epson' backend has been removed from libsane. epsonscan2 (proprietary) covers ET / WF series; epson2 (SANE) covers older Perfection scanners.",
+      "vendor_drivers": [
+        {
+          "label": "Epson support",
+          "url": "https://epson.com/Support/sl/s"
+        }
+      ]
     },
     "04f9:*": {
       "name": "Brother (generic)",
       "make": "brother",
       "kind": "auto",
-      "print": { "packages": ["printer-driver-brlaser"] },
-      "scan":  { "sane_backend": "brother4", "packages": ["brscan4"] },
+      "print": {
+        "packages": [
+          "printer-driver-brlaser"
+        ]
+      },
+      "scan": {
+        "sane_backend": "brother4",
+        "packages": [
+          "brscan4"
+        ]
+      },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "Most Brother lasers use brlaser. Brother's own brscanX packages are arch-specific and need a per-model deb from their site — not in Debian repos."
+      "notes": "Most Brother lasers use brlaser. Brother's own brscanX packages are arch-specific and need a per-model deb from their site — not in Debian repos.",
+      "vendor_drivers": [
+        {
+          "label": "Brother support",
+          "url": "https://support.brother.com/"
+        }
+      ]
     }
   },
   "fallbacks": {
-    "hp":      { "print": { "packages": ["hplip"] },                      "scan": { "packages": ["libsane-hpaio"] } },
-    "epson":   { "print": { "packages": ["printer-driver-escpr"] },       "scan": { "packages": ["libsane-epson2"] } },
-    "brother": { "print": { "packages": ["printer-driver-brlaser"] },     "scan": { "packages": ["libsane-hpaio"] } },
-    "samsung": { "print": { "packages": ["printer-driver-splix"] },       "scan": { "packages": [] } },
-    "lexmark": { "print": { "packages": ["printer-driver-foo2zjs"] },     "scan": { "packages": [] } },
-    "canon":   { "print": { "packages": [] },                              "scan": { "packages": [] } },
-    "xerox":   { "print": { "packages": [] },                              "scan": { "packages": [] } },
-    "ricoh":   { "print": { "packages": [] },                              "scan": { "packages": [] } }
-  }
+    "hp": {
+      "print": {
+        "packages": [
+          "hplip"
+        ]
+      },
+      "scan": {
+        "packages": [
+          "libsane-hpaio"
+        ]
+      }
+    },
+    "epson": {
+      "print": {
+        "packages": [
+          "printer-driver-escpr"
+        ]
+      },
+      "scan": {
+        "packages": [
+          "libsane-epson2"
+        ]
+      }
+    },
+    "brother": {
+      "print": {
+        "packages": [
+          "printer-driver-brlaser"
+        ]
+      },
+      "scan": {
+        "packages": [
+          "libsane-hpaio"
+        ]
+      }
+    },
+    "samsung": {
+      "print": {
+        "packages": [
+          "printer-driver-splix"
+        ]
+      },
+      "scan": {
+        "packages": []
+      }
+    },
+    "lexmark": {
+      "print": {
+        "packages": [
+          "printer-driver-foo2zjs"
+        ]
+      },
+      "scan": {
+        "packages": []
+      }
+    },
+    "canon": {
+      "print": {
+        "packages": []
+      },
+      "scan": {
+        "packages": []
+      }
+    },
+    "xerox": {
+      "print": {
+        "packages": []
+      },
+      "scan": {
+        "packages": []
+      }
+    },
+    "ricoh": {
+      "print": {
+        "packages": []
+      },
+      "scan": {
+        "packages": []
+      }
+    }
+  },
+  "tested_network": [
+    {
+      "name": "Xerox WorkCentre 3025",
+      "make": "xerox",
+      "connection": "Network (IPP)",
+      "print": true,
+      "scan": false,
+      "clients": "AirPrint (iOS/macOS), IPP Everywhere, Mopria, Windows",
+      "notes": "Network printer re-shared through PrinterShare's CUPS (added with an ipp:// URI, driverless). Scanning not routed through PrinterShare.",
+      "vendor_drivers": [
+        {
+          "label": "Xerox support",
+          "url": "https://www.support.xerox.com/"
+        }
+      ]
+    }
+  ]
 }

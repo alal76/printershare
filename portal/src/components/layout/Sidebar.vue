@@ -62,7 +62,7 @@
 import { useRoute } from 'vue-router'
 import {
   PrinterIcon, ScanIcon, FileTextIcon, LayoutDashboardIcon,
-  SettingsIcon, UsbIcon, ShareIcon,
+  SettingsIcon, UsbIcon, ShareIcon, DownloadIcon,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -76,6 +76,7 @@ const manageLinks = [
   { to: '/scan',     label: 'Scan',       icon: ScanIcon },
   { to: '/print',    label: 'Print',      icon: PrinterIcon },
   { to: '/sharing',  label: 'Sharing',    icon: ShareIcon },
+  { to: '/setup',    label: 'Drivers & setup', icon: DownloadIcon },
   { to: '/docs',     label: 'Documents',  icon: FileTextIcon },
 ]
 

@@ -17,6 +17,8 @@ const { readEnv, writeEnvPatch, REDACT_PLACEHOLDER } = require('../lib/env');
 const { setRuntimeAuth, setRuntimePassword } = require('../lib/auth');
 const { isNative } = require('../lib/deployment');
 
+const { parseHost } = require('../lib/setup-scripts');
+
 const ALLOWED_SETTINGS = new Set([
   'NGINX_HTTP_PORT',
   'NGINX_HTTPS_PORT',
@@ -31,7 +33,9 @@ const ALLOWED_SETTINGS = new Set([
   'PORTAL_PASS',
   'PORTAL_USER',
   'TAILSCALE_AUTH_KEY',
-  'CLOUDFLARE_TUNNEL_TOKEN',
+  'PORTAL_PUBLIC_SETUP',
+  'PRINTERSHARE_HOST',
+  'CUPS_PUBLIC_PORT',
   'COMPOSE_PROFILES',
   'RCLONE_GDRIVE_REMOTE',
   'RCLONE_ONEDRIVE_REMOTE',
@@ -68,6 +72,12 @@ function validateValue(key, val) {
   }
   if (key === 'SCANS_RETENTION_DAYS' && val !== '' && !isValidRetentionDays(val)) {
     throw new Error('SCANS_RETENTION_DAYS must be a whole number of days (0 = keep forever)');
+  }
+  if (key === 'PORTAL_PUBLIC_SETUP' && val && !['true', 'false'].includes(val)) {
+    throw new Error('PORTAL_PUBLIC_SETUP must be true or false');
+  }
+  if (key === 'PRINTERSHARE_HOST' && val && !parseHost(val)) {
+    throw new Error('PRINTERSHARE_HOST must be a hostname or IP address (optionally with :port)');
   }
   if (key === 'LOG_LEVEL' && val && !['debug', 'info', 'warn', 'error'].includes(String(val).toLowerCase())) {
     throw new Error('LOG_LEVEL must be one of debug, info, warn, error');
@@ -117,6 +127,10 @@ router.patch('/', (req, res) => {
     // Hot-apply auth changes without requiring a restart.
     if ('PORTAL_AUTH' in clean) {
       setRuntimeAuth(clean['PORTAL_AUTH'] === 'true');
+    }
+    // Drivers & setup options are read live from process.env.
+    for (const k of ['PORTAL_PUBLIC_SETUP', 'PRINTERSHARE_HOST', 'CUPS_PUBLIC_PORT']) {
+      if (k in clean) process.env[k] = clean[k];
     }
     if ('PORTAL_PASS' in clean && clean['PORTAL_PASS']) {
       setRuntimePassword(clean['PORTAL_PASS']);

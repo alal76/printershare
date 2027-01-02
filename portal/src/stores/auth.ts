@@ -8,13 +8,16 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref('')
   const initialized = ref(false)
   const mustChangePassword = ref(false)
+  /** PORTAL_PUBLIC_SETUP=true: the Drivers & setup page is open to LAN guests. */
+  const publicSetup = ref(false)
 
   async function refresh() {
     try {
       const cfg = await fetch('/api/v1/auth/config')
       if (cfg.ok) {
-        const data = await cfg.json() as { authEnabled?: boolean }
+        const data = await cfg.json() as { authEnabled?: boolean; publicSetup?: boolean }
         authEnabled.value = Boolean(data.authEnabled)
+        publicSetup.value = Boolean(data.publicSetup)
       }
     } catch {
       authEnabled.value = false
@@ -66,6 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     initialized,
     mustChangePassword,
+    publicSetup,
     refresh,
     login,
     logout,

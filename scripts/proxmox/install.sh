@@ -504,7 +504,7 @@ mkdir -p "$REPO_DIR/portal/public"
 cp -rf "$REPO_DIR/portal/dist/." "$REPO_DIR/portal/public/"
 
 # Persistent state + config dirs (referenced by the unit's Environment= lines).
-mkdir -p /var/lib/printershare/portal-data /etc/printershare
+mkdir -p /var/lib/printershare/portal-data /var/lib/printershare/drivers /etc/printershare
 [ -f /etc/printershare/portal.env ] || : >/etc/printershare/portal.env
 
 # ── Auto-generate portal credentials on first install ───────────────────────

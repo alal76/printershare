@@ -19,12 +19,15 @@
  *  *    /api/v1/settings       → .env read / patch
  *  *    /api/v1/logs/:service  → docker log SSE stream
  *  *    /api/v1/services/:name → service restart
+ *  GET  /api/v1/setup          → drivers & setup downloads (optionally public)
  *  GET  /*                     → Vue SPA fallback (index.html)
  */
 
 const express = require('express');
 const path    = require('node:path');
-const { AUTH_ENABLED, readSessionToken, verifySessionToken } = require('./lib/auth');
+const auth = require('./lib/auth');
+const { readSessionToken, verifySessionToken } = auth;
+const { isPublicSetupEnabled } = require('./routes/setup');
 const { makeLogger } = require('./lib/logger');
 
 const app = express();
@@ -41,8 +44,20 @@ app.use(express.urlencoded({ extended: false }));
 // Remove the X-Powered-By header to reduce information disclosure.
 app.disable('x-powered-by');
 
+/**
+ * Opt-in guest access (PORTAL_PUBLIC_SETUP=true): read-only GETs to the
+ * drivers & setup endpoints skip the session check so LAN guests can fetch
+ * installers without an account. Nothing else is opened up.
+ */
+function isPublicSetupRequest(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (req.path !== '/api/v1/setup' && !req.path.startsWith('/api/v1/setup/')) return false;
+  return isPublicSetupEnabled();
+}
+
 function requireApiAuth(req, res, next) {
-  if (!AUTH_ENABLED) return next();
+  // Read live: the getter reflects runtime toggles (Settings → auth on/off).
+  if (!auth.AUTH_ENABLED) return next();
 
   if (!req.path.startsWith('/api/')) return next();
 
@@ -56,6 +71,8 @@ function requireApiAuth(req, res, next) {
   ) {
     return next();
   }
+
+  if (isPublicSetupRequest(req)) return next();
 
   const payload = verifySessionToken(readSessionToken(req));
   if (!payload) return res.status(401).json({ error: 'Authentication required' });
@@ -112,6 +129,7 @@ app.use('/api/v1/logs',     require('./routes/logs'));
 app.use('/api/v1/services', require('./routes/services'));
 app.use('/api/v1/devices',  require('./routes/devices'));
 app.use('/api/v1/jobs',     require('./routes/jobs'));
+app.use('/api/v1/setup',    require('./routes/setup'));
 
 // ── Quick healthcheck endpoint (used by Docker HEALTHCHECK instruction) ───────
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));

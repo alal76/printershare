@@ -1,0 +1,277 @@
+// Beta test version v1.3.0
+'use strict';
+
+/**
+ * @module routes/setup
+ * @description "Drivers & setup" — everything a client computer or phone
+ * needs to use the shared printers and scanners without identifying the
+ * printer model first.
+ *
+ * GET /api/v1/setup                                   – shared printers + scanners, per-OS downloads
+ * GET /api/v1/setup/printers/:queue/install.sh        – macOS/Linux installer (lpadmin)
+ * GET /api/v1/setup/printers/:queue/install.ps1       – Windows 10/11 PowerShell installer
+ * GET /api/v1/setup/printers/:queue/install.bat       – .bat wrapper (ExecutionPolicy Bypass)
+ * GET /api/v1/setup/printers/:queue/ppd               – the queue's PPD, as served by CUPS
+ * GET /api/v1/setup/printers/:queue/drivers/:os/:file – admin-supplied vendor driver file
+ *
+ * Auth: behind the normal session auth, unless PORTAL_PUBLIC_SETUP=true, in
+ * which case app.js lets unauthenticated GETs through to this router only.
+ *
+ * Hosts in generated URLs come from PRINTERSHARE_HOST (if set) or the
+ * request's Host header, and are strictly validated (lib/setup-scripts).
+ */
+
+const express = require('express');
+const fs      = require('node:fs');
+const http    = require('node:http');
+const path    = require('node:path');
+const { runCupsSync } = require('../lib/deployment');
+const { collectSaneRaw, parseSaneScanners } = require('../lib/sane-scanners');
+const { lookupByMakeModel } = require('../lib/device-quirks');
+const S = require('../lib/setup-scripts');
+
+const DEFAULT_DRIVERS_DIR = '/var/lib/printershare/drivers';
+const PPD_MAX_BYTES = 2 * 1024 * 1024;
+
+function driversDir() {
+  return process.env.DRIVERS_DIR || DEFAULT_DRIVERS_DIR;
+}
+
+function publicCupsPort() {
+  const p = Number.parseInt(process.env.CUPS_PUBLIC_PORT || '631', 10);
+  return Number.isInteger(p) && p > 0 && p < 65536 ? p : 631;
+}
+
+/** True when PORTAL_PUBLIC_SETUP=true (read live so Settings changes apply). */
+function isPublicSetupEnabled() {
+  return String(process.env.PORTAL_PUBLIC_SETUP || '').toLowerCase() === 'true';
+}
+
+/**
+ * Parse `lpoptions -p <queue>` output: space-separated key=value pairs
+ * where values may be single-quoted.
+ * @param {string} out
+ * @returns {Record<string, string>}
+ */
+function parseLpoptions(out) {
+  const result = {};
+  const re = /([A-Za-z0-9_-]+)=(?:'([^']*)'|(\S*))/g;
+  let m;
+  while ((m = re.exec(out)) !== null) result[m[1]] = m[2] ?? m[3] ?? '';
+  return result;
+}
+
+/**
+ * Default queue provider: CUPS destinations via `lpstat -e` plus
+ * per-queue attributes via `lpoptions -p`. Invalid names are skipped.
+ * @returns {Array<{ name: string, info: string, makeModel: string, shared: boolean }>}
+ */
+function listCupsQueues() {
+  let names = [];
+  try {
+    names = runCupsSync(['lpstat', '-e'], 5_000).split('\n').map(s => s.trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+  return names.filter(S.isValidQueueName).map((name) => {
+    let opts = {};
+    try { opts = parseLpoptions(runCupsSync(['lpoptions', '-p', name], 3_000)); } catch { /* keep defaults */ }
+    return {
+      name,
+      info:      opts['printer-info'] || name,
+      makeModel: opts['printer-make-and-model'] || '',
+      location:  opts['printer-location'] || '',
+      shared:    opts['printer-is-shared'] !== 'false',
+    };
+  });
+}
+
+/** Default scanner provider (cached `scanimage -L`). */
+async function listScanners() {
+  try {
+    return parseSaneScanners(await collectSaneRaw());
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetch `/printers/<queue>.ppd` from CUPS. Resolves to the PPD text or null.
+ * @param {string} queue
+ * @returns {Promise<string | null>}
+ */
+function fetchPpdFromCups(queue) {
+  const host = process.env.CUPS_HOST || 'localhost';
+  const port = Number.parseInt(process.env.CUPS_PORT || '631', 10);
+  return new Promise((resolve) => {
+    const req = http.get({ host, port, path: `/printers/${encodeURIComponent(queue)}.ppd`, timeout: 5_000 }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); resolve(null); return; }
+      let size = 0;
+      const chunks = [];
+      res.on('data', (c) => {
+        size += c.length;
+        if (size > PPD_MAX_BYTES) { req.destroy(); resolve(null); return; }
+        chunks.push(c);
+      });
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve(text.startsWith('*PPD-Adobe') ? text : null);
+      });
+    });
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+  });
+}
+
+/**
+ * Resolve the host clients should use. Returns null when neither the
+ * configured override nor the Host header is a valid host.
+ * @param {import('express').Request} req
+ */
+function resolveHost(req) {
+  const configured = process.env.PRINTERSHARE_HOST;
+  if (configured) return S.parseHost(configured);
+  return S.parseHost(req.get('host'));
+}
+
+/**
+ * List admin-supplied driver files for one queue, keyed by OS.
+ * Only regular files whose names pass validation are listed.
+ * @param {string} queue
+ * @returns {Record<string, string[]>}
+ */
+function listLocalDrivers(queue) {
+  const out = {};
+  for (const os of S.DRIVER_OSES) {
+    const dir = S.driverPath(driversDir(), queue, os);
+    if (!dir) continue;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    const files = entries.filter(e => e.isFile() && S.isValidDriverFile(e.name)).map(e => e.name).sort();
+    if (files.length) out[os] = files;
+  }
+  return out;
+}
+
+/** Only https:// vendor links from the catalogue are passed to the UI. */
+function vendorDriversFor(makeModel) {
+  const rec = lookupByMakeModel(makeModel);
+  const links = Array.isArray(rec?.vendor_drivers) ? rec.vendor_drivers : [];
+  return links
+    .filter(l => l && typeof l.url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(l.url))
+    .map(l => ({ label: String(l.label || l.url), url: l.url }));
+}
+
+/**
+ * @param {{ listQueues?: typeof listCupsQueues, listScanners?: typeof listScanners, fetchPpd?: typeof fetchPpdFromCups }} [deps]
+ */
+function createSetupRouter(deps = {}) {
+  const getQueues   = deps.listQueues   || listCupsQueues;
+  const getScanners = deps.listScanners || listScanners;
+  const getPpd      = deps.fetchPpd     || fetchPpdFromCups;
+  const router = express.Router();
+
+  // Everything here is a download or a listing — never cache across users.
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+
+  /** Validate :queue, resolve host, and look the queue up in CUPS. */
+  function withQueue(handler) {
+    return async (req, res) => {
+      const { queue } = req.params;
+      if (!S.isValidQueueName(queue)) return res.status(400).json({ error: 'Invalid queue name' });
+      const host = resolveHost(req);
+      if (!host) return res.status(400).json({ error: 'Invalid Host header — set PRINTERSHARE_HOST' });
+      const found = (await getQueues()).find(q => q.name === queue);
+      if (!found) return res.status(404).json({ error: 'Printer not found' });
+      const portalBase = S.buildPortalBase(req.protocol, host);
+      const urls = S.buildPrinterUrls({ hostname: host.hostname, cupsPort: publicCupsPort(), queue, portalBase });
+      return handler(req, res, { queue, urls, printer: found });
+    };
+  }
+
+  function sendScript(res, filename, contentType, body) {
+    res.setHeader('Content-Type', `${contentType}; charset=utf-8`);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(body);
+  }
+
+  router.get('/', async (req, res) => {
+    const host = resolveHost(req);
+    if (!host) return res.status(400).json({ error: 'Invalid Host header — set PRINTERSHARE_HOST' });
+    const portalBase = S.buildPortalBase(req.protocol, host);
+    const [queues, scanners] = await Promise.all([getQueues(), getScanners()]);
+
+    const printers = queues.map((q) => ({
+      ...q,
+      urls:          S.buildPrinterUrls({ hostname: host.hostname, cupsPort: publicCupsPort(), queue: q.name, portalBase }),
+      vendorDrivers: vendorDriversFor(q.makeModel),
+      localDrivers:  listLocalDrivers(q.name),
+    }));
+
+    res.json({
+      host:        host.hostname,
+      portalBase,
+      publicSetup: isPublicSetupEnabled(),
+      detectedOs:  S.detectOs(req.get('user-agent')),
+      scanWebUrl:  `${portalBase}/scan/`,
+      printers,
+      scanners:    scanners.map(s => ({ device: s.device, vendor: s.vendor, model: s.model, type: s.type })),
+    });
+  });
+
+  router.get('/printers/:queue/install.sh', withQueue((_req, res, { queue, urls }) => {
+    sendScript(res, `printershare-${queue}.sh`, 'text/x-shellscript',
+      S.generateShInstaller({ queue, urls }));
+  }));
+
+  router.get('/printers/:queue/install.ps1', withQueue((_req, res, { queue, urls }) => {
+    sendScript(res, `printershare-${queue}.ps1`, 'text/plain',
+      S.generatePs1Installer({ queue, urls }));
+  }));
+
+  router.get('/printers/:queue/install.bat', withQueue((_req, res, { queue, urls }) => {
+    sendScript(res, `printershare-${queue}.bat`, 'text/plain',
+      S.generateBatWrapper({ queue, urls }));
+  }));
+
+  router.get('/printers/:queue/ppd', withQueue(async (_req, res, { queue }) => {
+    const ppd = await getPpd(queue);
+    if (!ppd) return res.status(404).json({ error: 'This queue has no PPD (driverless queue or CUPS unreachable)' });
+    return sendScript(res, `${queue}.ppd`, 'application/vnd.cups-ppd', ppd);
+  }));
+
+  // Vendor driver files dropped by the admin into DRIVERS_DIR/<queue>/<os>/.
+  // Does not require the queue to exist in CUPS (files are admin-managed),
+  // but every path component is validated and the real path must stay
+  // inside DRIVERS_DIR (symlinks are resolved before the check).
+  router.get('/printers/:queue/drivers/:os/:file', (req, res) => {
+    const { queue, os, file } = req.params;
+    const target = S.driverPath(driversDir(), queue, os, file);
+    if (!target) return res.status(400).json({ error: 'Invalid driver path' });
+    let real;
+    let baseReal;
+    try {
+      baseReal = fs.realpathSync(path.resolve(driversDir()));
+      real = fs.realpathSync(target);
+    } catch {
+      return res.status(404).json({ error: 'Driver file not found' });
+    }
+    if (!real.startsWith(baseReal + path.sep)) return res.status(400).json({ error: 'Invalid driver path' });
+    let stat;
+    try { stat = fs.statSync(real); } catch { return res.status(404).json({ error: 'Driver file not found' }); }
+    if (!stat.isFile()) return res.status(404).json({ error: 'Driver file not found' });
+    res.setHeader('Content-Type', 'application/octet-stream');
+    return res.download(real, file);
+  });
+
+  return router;
+}
+
+module.exports = createSetupRouter();
+module.exports.createSetupRouter = createSetupRouter;
+module.exports.isPublicSetupEnabled = isPublicSetupEnabled;
+module.exports.parseLpoptions = parseLpoptions;

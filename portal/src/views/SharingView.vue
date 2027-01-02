@@ -142,6 +142,13 @@
           </div>
         </div>
 
+        <RouterLink
+          to="/setup"
+          class="block mb-4 p-3 rounded-xl bg-primary-50 text-xs text-primary-700 hover:bg-primary-100"
+        >
+          Drivers &amp; setup: one-click installers for Windows, macOS and Linux for every shared printer →
+        </RouterLink>
+
         <div class="space-y-4">
           <div
             v-for="tp in printingSteps"
@@ -228,16 +235,12 @@
             </p>
           </div>
           <div class="p-3 rounded-xl bg-gray-50">
-            <div class="flex items-center gap-2 mb-1.5">
-              <div class="w-6 h-6 rounded bg-orange-500 flex items-center justify-center">
-                <CloudIcon class="w-3 h-3 text-white" />
-              </div>
-              <p class="text-xs font-semibold text-gray-800">
-                Cloudflare Tunnel
-              </p>
-            </div>
+            <p class="text-xs font-semibold text-gray-800 mb-1.5">
+              Why no public tunnel?
+            </p>
             <p class="text-xs text-gray-500">
-              The portal is published via Cloudflare Tunnel — access it at your configured domain without port-forwarding.
+              A printer and scanner portal should not be reachable from the whole internet.
+              Tailscale gives remote access to your devices only, with no open ports.
             </p>
           </div>
         </div>
@@ -250,7 +253,7 @@
 import { ref, computed } from 'vue'
 import {
   FolderIcon, ServerIcon, PrinterIcon, CopyIcon, GlobeIcon,
-  ShieldIcon, CloudIcon, ChevronDownIcon,
+  ShieldIcon, ChevronDownIcon,
   AppleIcon, MonitorIcon, SmartphoneIcon, TerminalIcon,
 } from 'lucide-vue-next'
 import AppShell    from '@/components/layout/AppShell.vue'

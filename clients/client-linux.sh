@@ -1,5 +1,5 @@
 #!/bin/bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # Connect a Linux client to the printershare server.
 # Usage: bash client-linux.sh <SERVER_IP> [usbip|smb|nfs|printer|all]
 set -euo pipefail
@@ -53,11 +53,13 @@ do_nfs() {
 
 do_printer() {
     require_root
-    apt-get install -y --no-install-recommends cups-client
+    apt-get install -y --no-install-recommends cups cups-client
     echo "==> Printers on ${SERVER_IP}:"
     lpstat -h "$SERVER_IP" -a 2>/dev/null || true
+    echo "    (Tip: http://${SERVER_IP}/setup offers a ready-made installer per printer.)"
     read -rp "Enter printer queue name: " PNAME
-    lpadmin -h "${SERVER_IP}:631" -p "${PNAME}_remote" -E \
+    # No -h: create the queue locally, pointing at the server's queue.
+    lpadmin -p "${PNAME}_remote" -E \
             -v "ipp://${SERVER_IP}:631/printers/${PNAME}" -m everywhere
     lpoptions -d "${PNAME}_remote"
     echo "==> Printer '${PNAME}_remote' added and set as default."

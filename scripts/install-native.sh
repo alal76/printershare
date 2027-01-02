@@ -67,6 +67,9 @@ npm install --omit=dev --silent
 popd > /dev/null
 
 mkdir -p "$SCANS_DIR" && chmod 777 "$SCANS_DIR"
+# Optional vendor driver files for the portal's Drivers & setup page
+# (<queue>/<os>/<file>, see docs/drivers-and-setup.md).
+mkdir -p /var/lib/printershare/drivers
 
 [[ ! -f "${SCANSERVJS_DIR}/config/config.js" ]] && \
     cp "$(dirname "$0")/../scanservjs/config.js" "${SCANSERVJS_DIR}/config/config.js"

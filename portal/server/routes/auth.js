@@ -73,7 +73,11 @@ function clearSessionCookie(res) {
 }
 
 router.get('/config', (_req, res) => {
-  res.json({ authEnabled: AUTH_ENABLED, usernameHint: AUTH_USER });
+  res.json({
+    authEnabled:  AUTH_ENABLED,
+    usernameHint: AUTH_USER,
+    publicSetup:  String(process.env.PORTAL_PUBLIC_SETUP || '').toLowerCase() === 'true',
+  });
 });
 
 router.get('/me', (req, res) => {

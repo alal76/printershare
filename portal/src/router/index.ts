@@ -49,6 +49,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Sharing' },
   },
   {
+    path: '/setup',
+    component: () => import('@/views/SetupView.vue'),
+    // Public only when the server has PORTAL_PUBLIC_SETUP=true (see guard below).
+    meta: { title: 'Drivers & setup', publicIfSetupOpen: true },
+  },
+  {
     path: '/docs',
     component: () => import('@/views/DocsView.vue'),
     meta: { title: 'Documents' },
@@ -80,7 +86,7 @@ router.beforeEach(async (to) => {
     return true
   }
 
-  const isPublic = Boolean(to.meta.public)
+  const isPublic = Boolean(to.meta.public) || (Boolean(to.meta.publicIfSetupOpen) && auth.publicSetup)
   if (!auth.authenticated && !isPublic) {
     return { path: '/login', query: { next: to.fullPath } }
   }

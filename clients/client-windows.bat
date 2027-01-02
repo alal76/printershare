@@ -1,4 +1,4 @@
-REM Beta test version v1.2.0
+REM Beta test version v1.3.0
 @echo off
 REM ═══════════════════════════════════════════════════════════════════════════
 REM  client-windows.bat  —  Connect a Windows client to printershare
@@ -47,12 +47,19 @@ pause & goto MENU
 
 :PRINTER
 echo.
-echo =^> Adding IPP printer via PowerShell...
-powershell -NoProfile -Command ^
-  "$name = Read-Host 'CUPS printer queue name (see http://%SERVER_IP%:631/printers/)'; " ^
-  "Add-Printer -Name \"PS-$name\" -DriverName 'Microsoft IPP Class Driver' " ^
-  "            -PortName \"PS-$name\" -ConnectionName \"http://%SERVER_IP%:631/printers/$name\" -ErrorAction Stop; " ^
-  "Write-Host \"Printer 'PS-$name' added.\""
+echo  Easiest: open http://%SERVER_IP%/setup and download the Windows installer
+echo  for your printer (Drivers ^& setup page).
+echo.
+set /p PNAME="CUPS printer queue name (see http://%SERVER_IP%:631/printers/): "
+echo =^> Trying the portal's generated installer...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference='Stop'; $f=Join-Path $env:TEMP 'printershare-setup.ps1';" ^
+  "try { Invoke-WebRequest -UseBasicParsing -Uri ('http://%SERVER_IP%/api/v1/setup/printers/' + $env:PNAME + '/install.ps1') -OutFile $f; & $f; exit $LASTEXITCODE }" ^
+  "catch { Write-Host 'Installer not reachable (login required?) - adding with the generic PostScript driver.';" ^
+  "  $url = 'http://%SERVER_IP%:631/printers/' + $env:PNAME;" ^
+  "  if (-not (Get-PrinterDriver -Name 'Microsoft PS Class Driver' -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name 'Microsoft PS Class Driver' };" ^
+  "  Add-Printer -Name ('PS-' + $env:PNAME) -DriverName 'Microsoft PS Class Driver' -PortName $url;" ^
+  "  Write-Host ('Printer PS-' + $env:PNAME + ' added.') }"
 pause & goto MENU
 
 :USBIP
