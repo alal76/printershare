@@ -15,7 +15,7 @@
 # read-only at /etc/ipp-usb/ipp-usb.conf.
 # 24.04 is used (newer than the CUPS image) for a recent ipp-usb release.
 # ============================================================================
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 

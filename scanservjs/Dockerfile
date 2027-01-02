@@ -15,7 +15,8 @@
 # device-quirks.json mounted read-only, RCLONE_GDRIVE_REMOTE /
 # RCLONE_ONEDRIVE_REMOTE env. The upstream image serves the UI on 8080.
 # ============================================================================
-FROM sbs20/scanservjs@sha256:e42263444a8dd5d533ead7d9eb2ef5fd9ca7a4a80569a6f9c14b7a3c21b9c7ca
+# sbs20/scanservjs 3.3.0 (tags latest / 3 / 3.3 / 3.3.0)
+FROM sbs20/scanservjs@sha256:7a0c0dfd546f483c2fe8c5ccdcd8fc96301a41fb0d4309747fc8268108defb6a
 
 LABEL description="Scanservjs web scanner UI with AirScan/eSCL support and rclone cloud upload"
 
