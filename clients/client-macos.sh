@@ -4,9 +4,12 @@
 # Usage: bash client-macos.sh <SERVER_IP> [smb|nfs|printer|usbip|all]
 #
 # Purpose: helper for macOS clients; without an action it shows a menu.
-#   smb      open smb://<server>/Scans in Finder and print a mount_smbfs line
-#   nfs      mount <server>:/exports/scans at /Volumes/Scans-NFS (sudo;
-#            resvport because Linux NFS servers require a privileged port)
+#   smb      open smb://<user>@<server>/Scans in Finder (Finder asks for the
+#            password and can keep it in the Keychain); prints a mount_smbfs line
+#   nfs      mount the scans export at /Volumes/Scans-NFS over NFSv3 (sudo;
+#            resvport because Linux NFS servers require a privileged port).
+#            Tries NFS_PATH, then the native path /srv/printershare/scans,
+#            then the Docker path /exports/scans.
 #   printer  point at the portal's /setup installers / AirPrint, or create
 #            a local IPP Everywhere queue "<name>_lan" via lpadmin (sudo)
 #   usbip    print USB/IP instructions only (no maintained native client
@@ -14,9 +17,9 @@
 #   all      all of the above
 #
 # Environment variables:
-#   SMB_USER   Samba user     (default: scanner)
-#   SMB_PASS   Samba password (default: scanner123 — legacy demo value; set
-#              it to the password configured on your server)
+#   SMB_USER   Samba user     (default: scanner). No password is read or
+#              stored by this script: Finder / mount_smbfs prompt for it.
+#   NFS_PATH   export path override
 #
 # Exit codes:
 #   0 — action finished (or "q" in the menu)
@@ -26,9 +29,7 @@
 # Side effects: prompts for sudo for the NFS mount and lpadmin; adds a CUPS
 # queue and makes it the default printer. Run as a normal user (not root).
 #
-# Security: the smb:// URL passed to `open` and the printed mount_smbfs
-# line contain SMB_PASS in clear text (visible in shell history / process
-# list); prefer letting Finder prompt and store it in the Keychain.
+# Security: passwords never appear in URLs, argv or output.
 set -euo pipefail
 
 SERVER_IP="${1:-}"
@@ -36,24 +37,30 @@ ACTION="${2:-menu}"
 [[ -z "$SERVER_IP" ]] && { echo "Usage: $0 <SERVER_IP> [smb|nfs|printer|usbip|all]"; exit 1; }
 
 SMB_USER="${SMB_USER:-scanner}"
-SMB_PASS="${SMB_PASS:-scanner123}"
 
 do_smb() {
     echo "==> Opening Samba share in Finder..."
-    open "smb://${SMB_USER}:${SMB_PASS}@${SERVER_IP}/Scans"
+    # No password in the URL: Finder prompts and can store it in the Keychain.
+    open "smb://${SMB_USER}@${SERVER_IP}/Scans"
     echo "==> Opened smb://${SERVER_IP}/Scans"
     echo ""
-    echo "  Persistent CLI mount (requires sudo):"
-    echo "  sudo mkdir -p /Volumes/Scans"
-    echo "  sudo mount_smbfs '//${SMB_USER}:${SMB_PASS}@${SERVER_IP}/Scans' /Volumes/Scans"
+    echo "  CLI mount (mount_smbfs prompts for the password):"
+    echo "  mkdir -p ~/Scans && mount_smbfs '//${SMB_USER}@${SERVER_IP}/Scans' ~/Scans"
 }
 
 do_nfs() {
     echo "==> Mounting NFS share..."
     sudo mkdir -p /Volumes/Scans-NFS
-    sudo mount -t nfs -o resvport,rw,soft \
-        "${SERVER_IP}:/exports/scans" /Volumes/Scans-NFS
-    echo "==> Mounted at /Volumes/Scans-NFS"
+    # NFSv3: native installs export the real scans path, the Docker image
+    # serves /exports/scans to v3 clients (v4 root is "/").
+    local path="" p
+    for p in ${NFS_PATH:+"$NFS_PATH"} /srv/printershare/scans /exports/scans; do
+        if sudo mount -t nfs -o vers=3,resvport,soft "${SERVER_IP}:${p}" /Volumes/Scans-NFS 2>/dev/null; then
+            path="$p"; break
+        fi
+    done
+    [[ -n "$path" ]] || { echo "NFS mount failed. Is NFS enabled in the portal's Security step?"; exit 1; }
+    echo "==> Mounted ${SERVER_IP}:${path} at /Volumes/Scans-NFS"
 }
 
 do_printer() {

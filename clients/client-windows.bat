@@ -16,7 +16,7 @@ REM       Driver" on an IPP port http://SERVER:631/printers/NAME
 REM    3  USB/IP client instructions (usbipkit / usbip-win)
 REM    4  open the portal in the default browser
 REM
-REM  Environment variables: none read; SERVER_IP, SMB_USER, SMB_PASS,
+REM  Environment variables: none read; SERVER_IP, SMB_USER,
 REM  PNAME and CHOICE are set locally (setlocal) from the prompts.
 REM  PNAME is passed to PowerShell through the environment ($env:PNAME)
 REM  rather than pasted into the command text.
@@ -28,8 +28,8 @@ REM  Windows may remember the Samba credentials; the printer step
 REM  downloads printershare-setup.ps1 to TEMP and runs it with
 REM  ExecutionPolicy Bypass (only use this against your own server);
 REM  Add-PrinterDriver/Add-Printer need an elevated (Admin) prompt.
-REM  Default Samba credentials offered (scanner / scanner123) are the
-REM  legacy demo values - enter the ones configured on your server.
+REM  There is no default Samba password: `net use ... *` prompts for it
+REM  (hidden input), so it is never echoed or stored in a variable.
 REM ═══════════════════════════════════════════════════════════════════════════
 setlocal EnableDelayedExpansion
 
@@ -63,10 +63,9 @@ goto MENU
 echo.
 set /p SMB_USER="Samba username [scanner]: "
 if "!SMB_USER!"=="" set SMB_USER=scanner
-set /p SMB_PASS="Samba password [scanner123]: "
-if "!SMB_PASS!"=="" set SMB_PASS=scanner123
 net use Z: /delete >nul 2>&1
-net use Z: "\\%SERVER_IP%\Scans" "!SMB_PASS!" /user:"!SMB_USER!" /persistent:yes
+REM "*" makes net use prompt for the password without echoing it.
+net use Z: "\\%SERVER_IP%\Scans" * /user:"!SMB_USER!" /persistent:yes
 if %ERRORLEVEL%==0 ( echo =^> Drive Z: mapped. & explorer Z: ) else ( echo ERROR: check IP/credentials. )
 pause & goto MENU
 

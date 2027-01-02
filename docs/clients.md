@@ -40,11 +40,15 @@ sudo lpadmin -p <queue> -E -v ipp://<server-ip>:631/printers/<queue> -m everywhe
 lpoptions -d <queue>
 ```
 
-NFS share (Docker `nfs` profile or native install):
+NFS share (only if NFS is enabled in the Security step; read-only by default).
+`clients/client-linux.sh nfs` and `client-macos.sh nfs` try the native path first,
+then the Docker path; set `NFS_PATH` to override.
 ```bash
-sudo mount -t nfs -o vers=4 <server-ip>:/ /mnt/scans              # Docker install, NFSv4
-sudo mount -t nfs -o vers=3 <server-ip>:/exports/scans /mnt/scans  # Docker install, NFSv3
-# Native install: <server-ip>:/srv/printershare/scans (your SCANS_PATH)
+# Native install (NFSv3 or v4): the real scans path (SCANS_PATH)
+sudo mount -t nfs <server-ip>:/srv/printershare/scans /mnt/scans
+# Docker install: the export is the NFSv4 root
+sudo mount -t nfs -o vers=4 <server-ip>:/ /mnt/scans              # NFSv4 (TCP 2049 only)
+sudo mount -t nfs -o vers=3 <server-ip>:/exports/scans /mnt/scans  # NFSv3 (needs 111 + 20048)
 ```
 
 ## Scanning

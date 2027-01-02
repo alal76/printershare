@@ -7,7 +7,10 @@
 # shows an interactive menu. Actions:
 #   usbip    install usbip tools, list the server's exports, attach a busid
 #   smb      mount //<server>/Scans at /mnt/printershare-scans (CIFS)
-#   nfs      mount <server>:/exports/scans at /mnt/printershare-scans-nfs
+#   nfs      mount the scans export at /mnt/printershare-scans-nfs (NFSv4).
+#            Tries NFS_PATH if set, else the native-install path
+#            <server>:/srv/printershare/scans, else the Docker export root
+#            <server>:/ . NFS must be enabled in the portal's Security step.
 #   printer  create a local IPP Everywhere queue "<name>_remote" pointing at
 #            ipp://<server>:631/printers/<name> and make it the default
 #   all      all of the above in sequence
@@ -16,8 +19,11 @@
 #
 # Environment variables:
 #   SMB_USER   Samba user     (default: scanner)
-#   SMB_PASS   Samba password (default: scanner123 — the legacy demo value;
-#              set it to the password configured on your server)
+#   SMB_PASS   Samba password. There is no default: if unset you are
+#              prompted (input hidden). It is never echoed or put on a
+#              command line.
+#   NFS_PATH   export path override (e.g. /srv/printershare/scans on a native
+#              install with a custom SCANS_PATH)
 #
 # Exit codes:
 #   0 — action finished (or "q" in the menu)
@@ -27,9 +33,9 @@
 # Side effects (every action needs root; apt-based distros only):
 #   - apt installs linux-tools / cifs-utils / nfs-common / cups as needed
 #   - creates mount points under /mnt and mounts shares
-#   - optionally appends an /etc/fstab line. NOTE: the SMB fstab entry
-#     stores SMB_PASS in plain text in the world-readable /etc/fstab; use a
-#     root-only credentials= file instead if that matters to you.
+#   - the SMB credentials go into a root-only (0600) file,
+#     /etc/printershare-smb.cred, referenced with credentials= by the mount
+#     and the optional /etc/fstab line (no password in fstab or argv)
 #   - adds a CUPS queue and changes the default printer (printer action)
 #
 # Security: USB/IP and NFS are unauthenticated/unencrypted — trusted LAN
@@ -41,7 +47,8 @@ ACTION="${2:-menu}"
 [[ -z "$SERVER_IP" ]] && { echo "Usage: $0 <SERVER_IP> [usbip|smb|nfs|printer|all]"; exit 1; }
 
 SMB_USER="${SMB_USER:-scanner}"
-SMB_PASS="${SMB_PASS:-scanner123}"
+SMB_PASS="${SMB_PASS:-}"
+SMB_CRED="/etc/printershare-smb.cred"
 SMB_MOUNT="/mnt/printershare-scans"
 NFS_MOUNT="/mnt/printershare-scans-nfs"
 
@@ -62,27 +69,42 @@ do_smb() {
     require_root
     apt-get install -y --no-install-recommends cifs-utils
     mkdir -p "$SMB_MOUNT"
-    mount -t cifs "//${SERVER_IP}/Scans" "$SMB_MOUNT" \
-        -o "username=${SMB_USER},password=${SMB_PASS},iocharset=utf8"
+    if [[ -z "$SMB_PASS" ]]; then
+        read -rsp "Samba password for ${SMB_USER}: " SMB_PASS; echo
+        [[ -n "$SMB_PASS" ]] || { echo "No password given."; exit 1; }
+    fi
+    # Root-only credentials file: keeps the password out of argv and fstab.
+    ( umask 077; printf 'username=%s\npassword=%s\n' "$SMB_USER" "$SMB_PASS" > "$SMB_CRED" )
+    mount -t cifs "//${SERVER_IP}/Scans" "$SMB_MOUNT" -o "credentials=${SMB_CRED},iocharset=utf8"
     echo "==> Samba share mounted at ${SMB_MOUNT}"
     read -rp "Add to /etc/fstab? [y/N]: " F
-    [[ "$F" =~ ^[Yy]$ ]] && \
-        echo "//${SERVER_IP}/Scans ${SMB_MOUNT} cifs username=${SMB_USER},password=${SMB_PASS},iocharset=utf8,_netdev 0 0" >> /etc/fstab && \
+    if [[ "$F" =~ ^[Yy]$ ]]; then
+        grep -qs " ${SMB_MOUNT} cifs " /etc/fstab || \
+            echo "//${SERVER_IP}/Scans ${SMB_MOUNT} cifs credentials=${SMB_CRED},iocharset=utf8,_netdev 0 0" >> /etc/fstab
         echo "==> Added to /etc/fstab"
+    fi
 }
 
 do_nfs() {
     require_root
     apt-get install -y --no-install-recommends nfs-common
     mkdir -p "$NFS_MOUNT"
-    # vers=3: the Docker NFS export is the v4 root (<server>:/), so the
-    # /exports/scans path is a v3 path.
-    mount -t nfs "${SERVER_IP}:/exports/scans" "$NFS_MOUNT" -o "vers=3,rw,soft,intr"
-    echo "==> NFS mounted at ${NFS_MOUNT}"
+    # Native installs export the real scans path; the Docker image's export
+    # is the NFSv4 root, so there the path is "/".
+    local path="" p
+    for p in ${NFS_PATH:+"$NFS_PATH"} /srv/printershare/scans /; do
+        if mount -t nfs -o "vers=4,soft" "${SERVER_IP}:${p}" "$NFS_MOUNT" 2>/dev/null; then
+            path="$p"; break
+        fi
+    done
+    [[ -n "$path" ]] || { echo "NFS mount failed. Is NFS enabled in the portal's Security step and this client in the allowed networks?"; exit 1; }
+    echo "==> NFS ${SERVER_IP}:${path} mounted at ${NFS_MOUNT} (read-only unless enabled read-write on the server)"
     read -rp "Add to /etc/fstab? [y/N]: " F
-    [[ "$F" =~ ^[Yy]$ ]] && \
-        echo "${SERVER_IP}:/exports/scans ${NFS_MOUNT} nfs vers=3,rw,soft,intr,_netdev 0 0" >> /etc/fstab && \
+    if [[ "$F" =~ ^[Yy]$ ]]; then
+        grep -qs " ${NFS_MOUNT} nfs " /etc/fstab || \
+            echo "${SERVER_IP}:${path} ${NFS_MOUNT} nfs vers=4,soft,_netdev 0 0" >> /etc/fstab
         echo "==> Added to /etc/fstab"
+    fi
 }
 
 do_printer() {
