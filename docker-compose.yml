@@ -264,7 +264,7 @@ services:
   #   /docs/    → paperless-ngx (profile: docs)
   #   /cups/    → CUPS admin
   nginx:
-    image: nginx:1.30.9-alpine
+    image: nginx:1.31.0-alpine
     container_name: ps-nginx
     restart: unless-stopped
     networks:
@@ -324,7 +324,7 @@ services:
     logging: *default-logging
 
   paperless-db:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     container_name: ps-paperless-db
     restart: unless-stopped
     profiles:
@@ -342,7 +342,7 @@ services:
     logging: *default-logging
 
   paperless-redis:
-    image: redis:7.4.12-alpine
+    image: redis:8.12.2-alpine
     container_name: ps-paperless-redis
     restart: unless-stopped
     profiles:
