@@ -54,9 +54,14 @@ services:
   # ── Portal ─────────────────────────────────────────────────────
   # Single-page Vue 3 app + Express API — unified web entry point
   portal:
-    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/portal:${PRINTERSHARE_VERSION:-1.3.0}
+    # PORTAL_IMAGE=portal-ocr pulls the variant with OCR (docs/scanning.md).
+    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/${PORTAL_IMAGE:-portal}:${PRINTERSHARE_VERSION:-1.3.0}
     build:
       context: ./portal
+      args:
+        # Optional OCR variant (+150-200 MB): ocrmypdf + Tesseract languages.
+        WITH_OCR:  ${PORTAL_WITH_OCR:-false}
+        OCR_LANGS: ${PORTAL_OCR_LANGS:-eng}
     container_name: ps-portal
     restart: unless-stopped
     networks:
@@ -66,7 +71,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./.env:/config/.env
       - ./docker-compose.yml:/config/docker-compose.yml:ro
-      - ${SCANS_HOST_PATH:-/srv/printershare/scans}:/scans:ro
+      # Read-write: OCR / blank removal / duplex / combine / delete write here.
+      - ${SCANS_HOST_PATH:-/srv/printershare/scans}:/scans
       - portal-data:/app/data
       - rclone-config:/root/.config/rclone
       # Optional vendor driver files: <DRIVERS_HOST_PATH>/<queue>/<os>/<file>
@@ -83,6 +89,11 @@ services:
       DOTENV_PATH:         /config/.env
       COMPOSE_FILE:        /config/docker-compose.yml
       SCANS_PATH:          /scans
+      # Scan post-processing (docs/scanning.md).
+      SCAN_OCR_LANGUAGES:       ${SCAN_OCR_LANGUAGES:-eng}
+      SCAN_PROCESS_CONCURRENCY: ${SCAN_PROCESS_CONCURRENCY:-1}
+      SCAN_PROCESS_TIMEOUT_SEC: ${SCAN_PROCESS_TIMEOUT_SEC:-600}
+      PAPERLESS_CONSUME_DIR:    ${PAPERLESS_CONSUME_DIR:-}
       PORTAL_AUTH:         ${PORTAL_AUTH:-true}     # login required (default deny)
       PORTAL_SECRET:       ${PORTAL_SECRET:-changeme-portal-secret}
       PORTAL_PUBLIC_SETUP: ${PORTAL_PUBLIC_SETUP:-false}

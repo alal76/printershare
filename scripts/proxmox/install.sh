@@ -109,7 +109,7 @@ apt-get install -y --no-install-recommends \
     cups cups-bsd cups-filters cups-pdf cups-client \
     avahi-daemon avahi-utils libnss-mdns dbus \
     sane-utils sane-airscan libsane1 \
-    imagemagick ghostscript poppler-utils tesseract-ocr \
+    imagemagick ghostscript poppler-utils tesseract-ocr tesseract-ocr-eng qpdf ocrmypdf \
     samba samba-common-bin \
     nfs-kernel-server \
     nginx \
@@ -270,6 +270,12 @@ fi
 # rule: inside an unprivileged LXC container /sys is not writable, so
 # systemd-udevd cannot run and udev rules never fire — polling `lsusb` is
 # the mechanism that actually works here.
+# scanbd trigger script for physical scanner buttons (scanbd itself is
+# opt-in, see docs/scanning.md).
+install -o root -g root -m 755 \
+    "$REPO_DIR/scripts/scanbd/printershare-button.sh" \
+    /usr/local/bin/printershare-button.sh
+
 info "Installing USB hotplug driver detection..."
 install -o root -g root -m 755 \
     "$REPO_DIR/scripts/printershare-hotplug.sh" \

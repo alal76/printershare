@@ -92,6 +92,18 @@ apt-get install -y --no-install-recommends sane-utils libsane-dev imagemagick
 # scanservjs PDF output needs ImageMagick's "@file" input + PDF coder
 bash "$(dirname "$0")/fix-imagemagick-policy.sh"
 
+# Scan post-processing (docs/scanning.md): qpdf + poppler-utils for duplex,
+# blank-page removal and PDF combine; ocrmypdf + Tesseract for OCR/deskew/
+# rotate (set PRINTERSHARE_NO_OCR=1 to skip the ~150 MB OCR stack).
+info "Installing scan post-processing tools..."
+apt-get install -y --no-install-recommends qpdf poppler-utils
+if [[ "${PRINTERSHARE_NO_OCR:-0}" != "1" ]]; then
+    apt-get install -y --no-install-recommends ocrmypdf tesseract-ocr tesseract-ocr-eng \
+        || warn "OCR tools failed to install — scans still work, OCR stays unavailable"
+fi
+# scanbd trigger script for physical scanner buttons (scanbd itself is opt-in).
+install -m 755 "$(dirname "$0")/scanbd/printershare-button.sh" /usr/local/bin/printershare-button.sh
+
 info "Installing Samba..."
 apt-get install -y --no-install-recommends samba samba-common-bin
 

@@ -18,8 +18,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [portal, cups, ipp-usb, scanservjs, samba, nfs, satellite]
+        image: [portal, portal-ocr, cups, ipp-usb, scanservjs, samba, nfs, satellite]
         include:
+          # Optional OCR variant of the portal (ocrmypdf + Tesseract, ~+150-200 MB);
+          # pulled with PORTAL_IMAGE=portal-ocr (docs/scanning.md).
+          - image: portal-ocr
+            context: portal
+            build_args: |
+              WITH_OCR=true
+              OCR_LANGS=eng deu fra spa ita nld
           # Satellite role: built from ./portal; also 32-bit ARM for small Pis.
           - image: satellite
             context: portal
@@ -62,6 +69,7 @@ jobs:
           context: ./${{ matrix.context || matrix.image }}
           file: ./${{ matrix.context || matrix.image }}/${{ matrix.dockerfile || 'Dockerfile' }}
           platforms: ${{ matrix.platforms || 'linux/amd64,linux/arm64' }}
+          build-args: ${{ matrix.build_args || '' }}
           push: true
           tags:       ${{ steps.meta.outputs.tags }}
           labels:     ${{ steps.meta.outputs.labels }}
