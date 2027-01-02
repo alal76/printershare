@@ -8,7 +8,7 @@ name: printershare
 #    portal      Web UI + API                 http://<HOST>/
 #    cups        CUPS print server            http://<HOST>/cups/
 #    ipp-usb     IPP-over-USB proxy (AirPrint/AirScan)
-#    scanservjs  Scanner backend              http://<HOST>/scan/
+#    scanservjs  Scanner backend              http://<HOST>/scanner/
 #    samba       SMB/CIFS share              \\<HOST>\Scans
 #    nginx       Reverse proxy               http://<HOST>:80
 #
@@ -88,8 +88,12 @@ services:
       PORTAL_PUBLIC_SETUP: ${PORTAL_PUBLIC_SETUP:-false}
       PRINTERSHARE_HOST:   ${PRINTERSHARE_HOST:-}
       PRINTERSHARE_TAILSCALE_HOST: ${PRINTERSHARE_TAILSCALE_HOST:-}
+      # Satellite sites (docs/satellite.md).
+      SATELLITE_ALLOWED_NETWORKS: ${SATELLITE_ALLOWED_NETWORKS:-}
+      PRINTERSHARE_ESCL_PORT: ${PRINTERSHARE_ESCL_PORT:-}
+      SATELLITE_ANNOUNCE_IPPS: ${SATELLITE_ANNOUNCE_IPPS:-false}
       DRIVERS_DIR:         /drivers
-      # Security wizard flags read live by the portal (nginx auth_request for /scan/).
+      # Security wizard flags read live by the portal (nginx auth_request for /scanner/).
       GUEST_SCANNING:      ${GUEST_SCANNING:-false}
       # Compose network topology (see networks: above and lib/network-topology.js).
       PS_NETWORK_SUBNET:   ${PS_NETWORK_SUBNET:-172.30.57.0/24}
@@ -189,7 +193,7 @@ services:
       RCLONE_PROVIDER:        ${RCLONE_PROVIDER:-}
       RCLONE_BUCKET:          ${RCLONE_BUCKET:-}
       # Listen on all container interfaces: only reachable on ps-network
-      # (no published port); nginx gates /scan/ with the portal login.
+      # (no published port); nginx gates /scanner/ with the portal login.
       SCANSERVJS_HOST:        0.0.0.0
     security_opt:
       - no-new-privileges:true
@@ -260,7 +264,7 @@ services:
   # ── Nginx ──────────────────────────────────────────────────────
   # Single entry point:
   #   /         → portal (Vue SPA + API)
-  #   /scan/    → scanservjs
+  #   /scanner/    → scanservjs
   #   /docs/    → paperless-ngx (profile: docs)
   #   /cups/    → CUPS admin
   nginx:
