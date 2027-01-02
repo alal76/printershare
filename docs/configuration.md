@@ -32,6 +32,12 @@
 | `NFS_READONLY` | `true` | NFS export is read-only unless set to `false` |
 | `SECURITY_CONFIGURED_AT` | — | Timestamp of the last Security step apply (informational) |
 | `SCANS_PATH` | `/scans` | Scan files directory |
+| `SCAN_OCR_LANGUAGES` | `eng` | Tesseract languages for OCR, `+`-separated (e.g. `eng+deu`); they must be installed ([scanning.md](scanning.md#ocr)) |
+| `SCAN_PROCESS_CONCURRENCY` | `1` | Parallel post-processing jobs (OCR, clean-up, blank removal), 1–4 |
+| `SCAN_PROCESS_TIMEOUT_SEC` | `600` | Per-job time limit (30–3600 s); on timeout the original scan is kept |
+| `PAPERLESS_CONSUME_DIR` | — | Optional separate Paperless consume folder for the scanner-button "Paperless" destination |
+| `PORTAL_IMAGE` | `portal` | Docker: `portal-ocr` pulls the portal image with OCR tools |
+| `PORTAL_WITH_OCR` / `PORTAL_OCR_LANGS` | `false` / `eng` | Docker: build the portal with OCR (`docker compose build portal`) and these Tesseract language packs |
 | `SCANS_RETENTION_DAYS` | `14` | Scan files older than this are deleted daily; `0` = keep forever |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` — takes effect on next restart |
 | `LOG_FORMAT` | text | Set `json` for one JSON object per log line (log shipping/aggregation) |

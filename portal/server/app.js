@@ -74,7 +74,8 @@ function isPublicSetupRequest(req) {
 /**
  * Global API auth gate (Express middleware). Non-/api/ paths (SPA assets)
  * always pass. Allow-listed: /api/v1/health[/*], /api/v1/auth/{login,me,
- * config,verify} and guest setup GETs. Everything else needs a valid
+ * config,verify}, guest setup GETs, and the satellite agent / scanner-button
+ * endpoints (they check their own secrets). Everything else needs a valid
  * session token (cookie, see lib/auth); on success `req.user` is set to
  * the token subject (username).
  * @returns 401 `{ error: 'Authentication required' }` when the token is
@@ -101,6 +102,8 @@ function requireApiAuth(req, res, next) {
   if (isPublicSetupRequest(req)) return next();
   // Satellites authenticate with their own bearer secret (routes/satellites.js).
   if (req.path.startsWith('/api/v1/satellite/')) return next();
+  // scanbd's button script authenticates with its own token (routes/scanner-button.js).
+  if (req.path === '/api/v1/scanner-button') return next();
 
   const payload = verifySessionToken(readSessionToken(req));
   if (!payload) return res.status(401).json({ error: 'Authentication required' });
@@ -165,6 +168,7 @@ app.use('/api/v1/auth',     require('./routes/auth'));
 app.use('/api/v1/system',   require('./routes/system'));
 app.use('/api/v1/wizard',   require('./routes/wizard'));
 app.use('/api/v1/scans',    require('./routes/scans'));
+app.use('/api/v1/scanner-button', require('./routes/scanner-button'));
 app.use('/api/v1/printer',  require('./routes/print'));
 app.use('/api/v1/settings', require('./routes/settings'));
 app.use('/api/v1/logs',     require('./routes/logs'));

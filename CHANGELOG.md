@@ -35,6 +35,27 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
   15 min), see online state, last contact, announcements and relays, and add
   shared-back printers as CUPS queues in one click.
 
+- **Scanning** ([docs/scanning.md](docs/scanning.md)):
+  - scan presets (Receipt, Document, Photo, Custom and up to 20 of your own),
+    stored server-side, one tap to scan;
+  - background post-processing queue: OCR to searchable PDF (ocrmypdf +
+    Tesseract, `SCAN_OCR_LANGUAGES`), deskew, auto-rotate and conservative
+    blank-page removal. Concurrency and timeout are bounded, and the original
+    scan is kept if a step fails;
+  - double-sided scanning with a single-sided ADF: scan fronts, flip the
+    stack, scan backs, then interleave, with a page-order preview and
+    Keep/Undo. Unequal page counts give a clear error;
+  - physical scanner button via scanbd: detects buttons through SANE, maps
+    them to a preset and destination (Scans folder, sub-folder, Paperless),
+    generates the scanbd config, and ships a token-authenticated trigger
+    script (`scripts/scanbd/printershare-button.sh`).
+- `scripts/vendor-drivers.sh`: optional checksum-verified install of vendor
+  scanner drivers (brscan4, epsonscan2) from the vendor's download.
+- Optional `portal-ocr` image variant (`PORTAL_IMAGE=portal-ocr`) and
+  `WITH_OCR` / `OCR_LANGS` build args. OCR adds about 450 MB (measured in CI: 772 MB → 1.22 GB), so the
+  default image stays without it. CI smoke-tests blank removal, duplex and
+  OCR with the real tools.
+
 ### Changed
 - **Dependency majors** (supersedes the Dependabot PRs): Express 5, Pinia 4,
   Vue Router 5, @vueuse/core 15, Vite 8 (Rolldown) with @vitejs/plugin-vue 6,
@@ -50,6 +71,18 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
 - Base images: `node:26-alpine` (portal, satellite), `docker:29-cli`,
   `ubuntu:26.04` (CUPS, ipp-usb; `cups-pdf` is now `printer-driver-cups-pdf`),
   scanservjs 3.3.0. CI now also smoke-tests the satellite and CUPS images.
+
+- Docker: the portal mounts the Scans folder read-write (post-processing,
+  duplex), and its image now includes `qpdf` and `poppler-utils`. This also
+  fixes PDF combine (`pdfunite` was missing) and delete (read-only mount).
+- Device quirks: `brscan4`, `epsonscan2` and `libsane-epson2` are not in the
+  Debian/Ubuntu archive. They moved out of the apt package lists; the first
+  two are now `scan.vendor_packages`, and the epson2 backend is part of
+  `libsane1`.
+- Portal dependencies: dropped the unused `@vueuse/core`, upgraded vue-tsc 3
+  and multer 2. `npm audit` is clean.
+- CI: the container smoke job is now called "Container smoke tests (Samba,
+  NFS, satellite, CUPS, scan processing)".
 
 ### Fixed
 - Loading or reloading `/scan` opened scanservjs instead of the portal's Scan

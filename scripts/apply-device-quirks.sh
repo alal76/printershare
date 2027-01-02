@@ -190,6 +190,12 @@ while read -r vid pid; do
     preferred=$(jq -r '.scan.sane_backend // empty' <<<"$rec")
     info "matched $key → $name"
 
+    # Vendor-only drivers (not in the distro archive) are never apt-installed;
+    # point at the checksum-verified download helper instead.
+    while read -r vp; do
+        [[ -n "$vp" ]] && info "$name: optional vendor driver '$vp' — install with: scripts/vendor-drivers.sh install $vp"
+    done < <(jq -r '.scan.vendor_packages // [] | .[]' <<<"$rec")
+
     # Repair XML-format backend configs (Samsung ULD smfp.conf) that earlier
     # versions of this script broke by appending a plain "usb 0x.. 0x.." line
     # after the closing XML tag: the backend then fails to parse its config

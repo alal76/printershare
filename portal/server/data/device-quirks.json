@@ -102,14 +102,14 @@
       },
       "scan": {
         "sane_backend": "epson2",
-        "packages": [
-          "libsane-epson2",
+        "packages": [],
+        "vendor_packages": [
           "epsonscan2"
         ]
       },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "Use Epson's escpr driver for current models; the older 'epson' backend has been removed from libsane. epsonscan2 (proprietary) covers ET / WF series; epson2 (SANE) covers older Perfection scanners.",
+      "notes": "Use Epson's escpr driver for current models. The SANE epson2 backend (older Perfection scanners) ships in libsane1 itself; there is no separate libsane-epson2 package. epsonscan2 (proprietary, ET / WF series) is not in the Debian/Ubuntu archive: install it with scripts/vendor-drivers.sh (vendor download, checksum-verified).",
       "vendor_drivers": [
         {
           "label": "Epson support",
@@ -128,13 +128,14 @@
       },
       "scan": {
         "sane_backend": "brother4",
-        "packages": [
+        "packages": [],
+        "vendor_packages": [
           "brscan4"
         ]
       },
       "ipp_usb": true,
       "airsane": "ok",
-      "notes": "Most Brother lasers use brlaser. Brother's own brscanX packages are arch-specific and need a per-model deb from their site — not in Debian repos.",
+      "notes": "Most Brother lasers use brlaser. Brother's brscan4 is not in the Debian/Ubuntu archive; install it with scripts/vendor-drivers.sh (vendor .deb, checksum-verified), or use eSCL via ipp-usb + sane-airscan where the model supports it.",
       "vendor_drivers": [
         {
           "label": "Brother support",
@@ -163,9 +164,7 @@
         ]
       },
       "scan": {
-        "packages": [
-          "libsane-epson2"
-        ]
+        "packages": []
       }
     },
     "brother": {

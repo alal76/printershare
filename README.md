@@ -14,7 +14,7 @@ portal handles scanning, print jobs, setup and per-OS installers.
 ## Key features
 
 - **Driverless printing for every client**: iOS/macOS (AirPrint), Android (Mopria), Windows and Linux (IPP Everywhere). CUPS on the server does the driver work.
-- **Network scanning**: eSCL/AirScan for macOS/iOS/Linux/Windows apps, plus a web scan UI (multi-page PDF, ADF, OCR, image filters).
+- **Network scanning**: eSCL/AirScan for macOS/iOS/Linux/Windows apps, plus a web scan UI (multi-page PDF, ADF, one-tap presets, searchable PDFs via OCR, deskew/auto-rotate, blank-page removal, double-sided scanning with a single-sided feeder, physical scan button via scanbd — [docs/scanning.md](docs/scanning.md)).
 - **Drivers & setup page**: every shared printer and scanner with one-click installers for Windows (`.bat`/PowerShell), macOS and Linux (`.sh`), PPD downloads, vendor driver files, and instructions for phones. It opens on the visitor's OS automatically.
 - **Setup wizard**: USB detection, device quirks, passwords, network, a mandatory **Security** step, cloud upload, remote access.
 - **Self-healing**: `printershare-doctor` repairs disabled queues, stuck jobs, wedged scanners and crashed services every 2 minutes, and USB hotplug installs drivers for newly plugged-in devices.
@@ -46,7 +46,7 @@ many, but not all, models from that vendor.
 | **Samsung SCX-3400 Series** (`04e8:344f`) | USB | Yes | Yes | AirPrint (iOS/macOS), IPP Everywhere, Mopria, Windows generic PostScript, eSCL/AirScan via AirSane | Tested. Print: PPD `Samsung_SCX-3400_Series.ppd.gz`. Scan: SANE `smfp`. Samsung ULD (suld-driver2) provides both the PPD and the smfp SANE backend. |
 | Canon (generic) — family, model-specific | USB | Most models | Most models | AirPrint / IPP Everywhere / Mopria via ipp-usb; eSCL | Print: driverless. Scan: SANE `pixma`. Most modern Canon MFPs speak IPP-over-USB + eSCL; ipp-usb + sane-airscan cover them without vendor drivers. |
 | HP (generic) — family, model-specific | USB | Most models | Most models | AirPrint / IPP Everywhere / Mopria via ipp-usb; eSCL | Print: hplip. Scan: SANE `hpaio`. HPLIP is preferred over driverless for older HP devices. |
-| Epson (generic) — family, model-specific | USB | Most models | Most models | AirPrint / IPP Everywhere / Mopria via ipp-usb; eSCL | Print: printer-driver-escpr. Scan: SANE `epson2`. Use Epson's escpr driver for current models; the older 'epson' backend has been removed from libsane. |
+| Epson (generic) — family, model-specific | USB | Most models | Most models | AirPrint / IPP Everywhere / Mopria via ipp-usb; eSCL | Print: printer-driver-escpr. Scan: SANE `epson2`. Use Epson's escpr driver for current models. |
 | Brother (generic) — family, model-specific | USB | Most models | Most models | AirPrint / IPP Everywhere / Mopria via ipp-usb; eSCL | Print: printer-driver-brlaser. Scan: SANE `brother4`. Most Brother lasers use brlaser. |
 | **Xerox WorkCentre 3025** | Network (IPP) | Yes | — | AirPrint (iOS/macOS), IPP Everywhere, Mopria, Windows | Tested. Network printer re-shared through PrinterShare's CUPS (added with an ipp:// URI, driverless). Scanning not routed through PrinterShare. |
 <!-- device-table:end -->
@@ -107,6 +107,7 @@ Details: [docs/clients.md](docs/clients.md) · [docs/drivers-and-setup.md](docs/
 |---|---|
 | Step-by-step usage and troubleshooting | [USER_GUIDE.md](USER_GUIDE.md) |
 | Client setup per OS | [docs/clients.md](docs/clients.md) |
+| Scanning: presets, OCR, duplex, scanner button, vendor drivers | [docs/scanning.md](docs/scanning.md) |
 | Drivers & setup page, Windows driver logic, vendor drivers | [docs/drivers-and-setup.md](docs/drivers-and-setup.md) |
 | Architecture and components | [docs/architecture.md](docs/architecture.md) |
 | Configuration (environment variables, wizard, scan options) | [docs/configuration.md](docs/configuration.md) |
