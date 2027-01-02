@@ -17,7 +17,7 @@
 #   - CUPSADMIN / CUPSPASSWORD env for the web-admin user (see entrypoint.sh)
 #   - build arg EXTRA_PACKAGES (from CUPS_EXTRA_PACKAGES) for extra drivers
 # ============================================================================
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL description="CUPS print server with AirPrint/Mopria (IPP Everywhere) for USB printer LAN sharing"
 
