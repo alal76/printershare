@@ -4,18 +4,34 @@
 The portal's **Drivers & setup** page (`http://<server-ip>/setup`) lists every
 shared printer and scanner and gives each operating system the right way to
 add them, so nobody has to work out the printer model or hunt for a driver.
-It opens on the tab for the visitor's OS (detected from the browser's user agent).
+It opens on the tab for the visitor's OS (detected from the browser's user
+agent; iPads in desktop mode are recognised by their touch support, Chromebooks
+by `CrOS`), and the tabs let the visitor switch manually.
 
 | OS | What the page offers |
 |---|---|
-| **Windows 10/11** | `.bat` + `.ps1` installer per printer, a PowerShell one-liner, and manual steps |
+| **Windows 11/10, Windows on ARM** | `.bat` + `.ps1` installer per printer, a PowerShell one-liner, and manual steps |
 | **macOS** | AirPrint note (usually nothing to do), `.sh` installer, PPD download, `lpadmin` one-liner |
-| **Linux** | `.sh` installer, PPD download, `lpadmin` one-liner |
-| **iOS / iPadOS** | Driverless AirPrint instructions |
-| **Android** | Driverless Default Print Service / Mopria instructions |
+| **Linux / BSD** | `.sh` installer, PPD download, `lpadmin` one-liner |
+| **iOS / iPadOS** | AirPrint instructions plus a downloadable AirPrint profile (`.mobileconfig`) |
+| **Android** | Default Print Service discovery, manual add by address, Mopria, Samsung / Fire notes |
+| **ChromeOS** | *Add printer → Add manually* values (address, IPP, queue); Scan app note |
 | **Scanners** | Per-OS eSCL/AirScan instructions, plus the web scanner (`/scan/`) as a fallback that works everywhere |
 
 Optional vendor driver files and vendor download links are listed under each printer.
+A QR code at the bottom opens the page on a phone, and a link leads to the
+plain-language **Remote use & setup** guide (`/help`).
+
+## Local network or Tailscale
+
+*Where is this device?* switches between **Same network** and **Away, over
+Tailscale**. With Tailscale the page reloads from `GET /api/v1/setup?via=tailscale`
+and every installer, profile and address uses the server's Tailscale name
+(`PRINTERSHARE_TAILSCALE_HOST`, else the MagicDNS name from `tailscale status --json`,
+else the Tailscale IP). The download links carry `?via=tailscale` so the
+generated scripts embed that name too. The page also explains that Bonjour/mDNS
+does not work over Tailscale, so printers must be added by address. See
+[remote-access.md](remote-access.md).
 
 ## How the installers work
 
@@ -78,10 +94,21 @@ then choose **Microsoft PS Class Driver**. If a `.local` name fails with error
 `0x00002ef3`, use the server's IP address instead; opening the portal by IP
 makes the page generate IP-based URLs.
 
-### Phones and tablets
+### Phones, tablets and Chromebooks
 
-iOS/iPadOS (AirPrint) and Android 8+ (Default Print Service / Mopria) find
-PrinterShare's printers automatically over Bonjour. No download needed.
+iOS/iPadOS (AirPrint), Android 8+ (Default Print Service / Mopria) and
+ChromeOS find PrinterShare's printers automatically over Bonjour on the same
+network. No download needed.
+
+When discovery can't work (another network, a guest VLAN, Tailscale), iPhones
+and iPads can install the **AirPrint profile**:
+`/api/v1/setup/printers/<queue>/airprint.mobileconfig[?via=tailscale]`. It is
+an unsigned configuration profile (iOS shows "Unverified") with one
+`com.apple.airprint` payload: host, port 631, `printers/<queue>`, and
+`ForceTLS` on unless guest printing is enabled (`?tls=0|1` overrides). All
+values are validated and XML-escaped, and its identifiers are derived from the
+host and queue so re-installing replaces the old copy. Android and ChromeOS add
+the printer by address instead (the page shows the values).
 
 ## Vendor driver files (`DRIVERS_DIR`)
 
@@ -123,9 +150,10 @@ shown when this is on, because they can't carry a session cookie. See
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/setup` | Printers (with per-OS URLs, vendor links, local driver files) and scanners |
+| `GET` | `/api/v1/setup[?via=tailscale]` | Printers (with per-OS URLs, vendor links, local driver files), scanners, and Tailscale availability; `409` for `via=tailscale` when no Tailscale name is known |
 | `GET` | `/api/v1/setup/printers/:queue/install.sh` | macOS/Linux installer |
 | `GET` | `/api/v1/setup/printers/:queue/install.ps1` | Windows PowerShell installer |
 | `GET` | `/api/v1/setup/printers/:queue/install.bat` | Windows `.bat` wrapper |
+| `GET` | `/api/v1/setup/printers/:queue/airprint.mobileconfig` | iPhone/iPad AirPrint profile (`?via=tailscale`, `?tls=0\|1`) |
 | `GET` | `/api/v1/setup/printers/:queue/ppd` | The queue's PPD (404 for driverless queues) |
 | `GET` | `/api/v1/setup/printers/:queue/drivers/:os/:file` | A file from `DRIVERS_DIR` |

@@ -77,7 +77,7 @@
             :padding="false"
           >
             <!-- Main row -->
-            <div class="flex items-center gap-4 p-4">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-4 p-4">
               <!-- Status icon -->
               <div
                 class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -133,7 +133,7 @@
               </div>
 
               <!-- Actions -->
-              <div class="flex items-center gap-1 flex-shrink-0">
+              <div class="flex items-center justify-end gap-1 flex-shrink-0 w-full sm:w-auto">
                 <!-- Resume / enable button when paused or disabled -->
                 <Button
                   v-if="p.state === 'disabled' || p.stateReasons.some(r => r.includes('paused'))"
@@ -264,7 +264,7 @@
             :padding="false"
             :data-testid="`scanner-${s.device}`"
           >
-            <div class="flex items-center gap-4 p-4">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-4 p-4">
               <div class="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center flex-shrink-0">
                 <ScanIcon class="w-5 h-5 text-green-600" />
               </div>
@@ -335,7 +335,7 @@
             :key="ns.name"
             :padding="false"
           >
-            <div class="flex items-center gap-4 p-4">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-4 p-4">
               <div class="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center flex-shrink-0">
                 <WifiIcon class="w-5 h-5 text-purple-600" />
               </div>
@@ -387,7 +387,7 @@
             :padding="false"
             :data-testid="`usb-device-${d.vidpid.replace(':', '-')}`"
           >
-            <div class="flex items-center gap-4 p-4">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-4 p-4">
               <!-- Device icon -->
               <div class="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
                 <ScanIcon

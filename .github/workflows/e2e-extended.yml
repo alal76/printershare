@@ -1,0 +1,65 @@
+# Extended end-to-end tests: the default Playwright projects plus tablets
+# (iPad gen 7, iPad Pro 11, Galaxy Tab S4), desktop Firefox, desktop WebKit
+# and Microsoft Edge. Too slow for every PR, so it runs nightly and on
+# demand (Actions → "E2E extended" → Run workflow). Edge is installed
+# best-effort; playwright.config.ts skips the msedge project when it is missing.
+name: E2E extended
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-extended:
+    name: E2E (tablets, Firefox, WebKit, Edge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Install dependencies
+        working-directory: portal
+        run: npm ci
+
+      - name: Build portal
+        working-directory: portal
+        run: npm run build
+
+      - name: Install Playwright browsers
+        working-directory: portal
+        run: npx playwright install --with-deps chromium webkit firefox
+
+      - name: Install Microsoft Edge (optional)
+        working-directory: portal
+        continue-on-error: true
+        run: npx playwright install --with-deps msedge
+
+      - name: Run E2E tests (all projects)
+        working-directory: portal
+        run: npm run test:e2e
+        env:
+          CI: true
+          E2E_EXTENDED: '1'
+          E2E_SCREENSHOTS: '1'
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-extended
+          path: |
+            portal/playwright-report/
+            portal/test-results/
+          retention-days: 7

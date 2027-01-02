@@ -66,6 +66,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Drivers & setup', publicIfSetupOpen: true },
   },
   {
+    // "Remote use & setup" guide: static help content, no API calls.
+    path: '/help',
+    component: () => import('@/views/HelpView.vue'),
+    meta: { title: 'Remote use & setup', publicIfSetupOpen: true },
+  },
+  {
     path: '/docs',
     component: () => import('@/views/DocsView.vue'),
     meta: { title: 'Documents' },

@@ -17,6 +17,7 @@
  */
 
 const router = require('express').Router();
+const { parseTailscaleStatus } = require('../lib/tailscale');
 const { execFile, spawnSync } = require('node:child_process');
 const { isNative, serviceRunning, serviceConfigured } = require('../lib/deployment');
 const { readDoctorStatus } = require('../lib/doctor-status');
@@ -101,9 +102,9 @@ function fetchWithTimeout(url, ms) {
 /**
  * Module-level Tailscale status cache.  Refreshed every 15 s via an
  * unref'd setInterval so it never blocks the event loop during a request.
- * @type {{ connected: boolean, ip: string|null }}
+ * @type {{ connected: boolean, ip: string|null, dnsName: string|null }}
  */
-let _tailscaleCache = { connected: false, ip: null };
+let _tailscaleCache = { connected: false, ip: null, dnsName: null };
 
 /**
  * Refresh _tailscaleCache asynchronously via `tailscale status --json`
@@ -111,15 +112,8 @@ let _tailscaleCache = { connected: false, ip: null };
  */
 function _refreshTailscaleCache() {
   const handle = (err, stdout) => {
-    if (err || !stdout) { _tailscaleCache = { connected: false, ip: null }; return; }
-    try {
-      const data      = JSON.parse(stdout.trim());
-      const connected = data.BackendState === 'Running';
-      const ip        = connected && data.Self?.TailscaleIPs?.length ? data.Self.TailscaleIPs[0] : null;
-      _tailscaleCache = { connected, ip };
-    } catch {
-      _tailscaleCache = { connected: false, ip: null };
-    }
+    if (err || !stdout) { _tailscaleCache = { connected: false, ip: null, dnsName: null }; return; }
+    _tailscaleCache = parseTailscaleStatus(stdout);
   };
   if (isNative()) {
     execFile('tailscale', ['status', '--json'], { timeout: 5000, encoding: 'utf8' }, handle);
@@ -136,7 +130,7 @@ setInterval(_refreshTailscaleCache, 15_000).unref();
 /**
  * Check whether the Tailscale daemon inside ps-tailscale is connected.
  * Returns the most recently cached result (never blocks the event loop).
- * @returns {{ connected: boolean, ip: string|null }}
+ * @returns {{ connected: boolean, ip: string|null, dnsName: string|null }}
  */
 function tailscaleStatus() {
   return _tailscaleCache;
@@ -217,3 +211,5 @@ router.get('/', async (_req, res) => {
 });
 
 module.exports = router;
+// Shared with routes/setup.js ("Use over Tailscale" host detection).
+module.exports.tailscaleStatus = tailscaleStatus;

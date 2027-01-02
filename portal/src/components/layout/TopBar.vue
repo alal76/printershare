@@ -1,11 +1,11 @@
 <!-- Beta test version v1.3.0 -->
 <template>
-  <header class="h-14 border-b border-gray-100 bg-white flex items-center justify-between px-4 lg:px-8 flex-shrink-0">
-    <h1 class="text-base font-semibold text-gray-900">
+  <header class="h-14 border-b border-gray-100 bg-white flex items-center justify-between gap-2 px-4 lg:px-8 flex-shrink-0">
+    <h1 class="text-base font-semibold text-gray-900 truncate min-w-0">
       {{ title ?? currentTitle }}
     </h1>
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 flex-shrink-0">
       <!-- Printer / scanner switched off or disconnected (from printershare-doctor) -->
       <span
         v-for="d in offlineDevices"
@@ -21,10 +21,11 @@
         class="w-2 h-2 rounded-full"
         :class="dotClass(svc.status)"
       ></div>
-      <!-- Settings link (mobile) -->
+      <!-- Settings link (phones; tablets/desktop have it in the rail/sidebar) -->
       <RouterLink
         to="/settings"
-        class="lg:hidden p-1.5 text-gray-500 hover:text-gray-900"
+        class="md:hidden p-1.5 text-gray-500 hover:text-gray-900"
+        aria-label="Settings"
       >
         <SettingsIcon class="w-5 h-5" />
       </RouterLink>
@@ -71,6 +72,8 @@ const routeTitles: Record<string, string> = {
   '/print':     'Print',
   '/sharing':   'Sharing',
   '/docs':      'Documents',
+  '/setup':     'Drivers & setup',
+  '/help':      'Remote use & help',
   '/settings':  'Settings',
 }
 const currentTitle = computed(() => routeTitles[route.path] ?? 'PrinterShare')

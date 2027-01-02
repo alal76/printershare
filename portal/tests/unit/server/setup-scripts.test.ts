@@ -182,6 +182,9 @@ describe('OS detection', () => {
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 'ios'],
     ['Mozilla/5.0 (Linux; Android 14; Pixel 8)', 'android'],
     ['Mozilla/5.0 (X11; Linux x86_64)', 'linux'],
+    ['Mozilla/5.0 (X11; CrOS x86_64 15633.69.0) AppleWebKit/537.36 Chrome/119.0 Safari/537.36', 'chromeos'],
+    ['Mozilla/5.0 (Linux; Android 11; CrOS) AppleWebKit/537.36', 'chromeos'],
+    ['Mozilla/5.0 (X11; FreeBSD amd64; rv:120.0) Gecko/20100101 Firefox/120.0', 'linux'],
     ['curl/8.0', 'unknown'],
   ])('%s → %s', (ua, expected) => {
     expect(S.detectOs(ua)).toBe(expected);

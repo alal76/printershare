@@ -146,27 +146,33 @@ function batSafe(value) {
 /**
  * Build all the URLs a client needs for one queue.
  *
- * @param {{ hostname: string, cupsPort: number, queue: string, portalBase: string }} opts
+ * `via` ('tailscale') is appended as a query string to the portal download
+ * URLs so the downloaded installers/profiles are built for the same host.
+ *
+ * @param {{ hostname: string, cupsPort: number, queue: string, portalBase: string, via?: 'lan'|'tailscale' }} opts
  * @returns {{ ipp: string, http: string, ppd: string, installSh: string,
- *            installPs1: string, installBat: string, ppdDownload: string }}
+ *            installPs1: string, installBat: string, ppdDownload: string,
+ *            mobileconfig: string }}
  *          direct CUPS URLs (ipp/http/ppd) plus portal download URLs
  * @throws {Error} on an invalid queue, host or port
  */
-function buildPrinterUrls({ hostname, cupsPort, queue, portalBase }) {
+function buildPrinterUrls({ hostname, cupsPort, queue, portalBase, via = 'lan' }) {
   if (!isValidQueueName(queue)) throw new Error('invalid queue name');
   if (!parseHost(hostname)) throw new Error('invalid host');
   const port = Number(cupsPort);
   if (!(Number.isInteger(port) && port >= 1 && port <= 65535)) throw new Error('invalid CUPS port');
   const base = `${hostname}:${port}/printers/${queue}`;
   const api  = `${portalBase}/api/v1/setup/printers/${queue}`;
+  const q    = via === 'tailscale' ? '?via=tailscale' : '';
   return {
     ipp:        `ipp://${base}`,
     http:       `http://${base}`,
     ppd:        `http://${base}.ppd`,
-    installSh:  `${api}/install.sh`,
-    installPs1: `${api}/install.ps1`,
-    installBat: `${api}/install.bat`,
+    installSh:  `${api}/install.sh${q}`,
+    installPs1: `${api}/install.ps1${q}`,
+    installBat: `${api}/install.bat${q}`,
     ppdDownload:`${api}/ppd`,
+    mobileconfig: `${api}/airprint.mobileconfig${q}`,
   };
 }
 
@@ -441,15 +447,19 @@ function driverPath(baseDir, queue, os, file) {
  * Guess the visitor's OS from a User-Agent string (used only to pre-select
  * a tab; never for anything security-relevant).
  * @param {string} ua
- * @returns {'windows'|'macos'|'linux'|'ios'|'android'|'unknown'}
+ * ChromeOS ("CrOS") is checked before Android/Linux: its UA also contains
+ * "Linux" (and Android app WebViews on ChromeOS contain both). iPadOS 13+
+ * reports "Macintosh"; the client refines that with maxTouchPoints.
+ * @returns {'windows'|'macos'|'linux'|'ios'|'android'|'chromeos'|'unknown'}
  */
 function detectOs(ua) {
   const s = String(ua || '');
   if (/iPhone|iPad|iPod/i.test(s)) return 'ios';
+  if (/CrOS/.test(s)) return 'chromeos';
   if (/Android/i.test(s)) return 'android';
   if (/Windows/i.test(s)) return 'windows';
   if (/Macintosh|Mac OS X/i.test(s)) return 'macos';
-  if (/Linux|X11|CrOS/i.test(s)) return 'linux';
+  if (/Linux|X11|FreeBSD|OpenBSD/i.test(s)) return 'linux';
   return 'unknown';
 }
 
