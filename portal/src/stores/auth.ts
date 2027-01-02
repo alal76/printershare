@@ -45,10 +45,12 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const res = await fetch('/api/v1/auth/me')
       if (res.ok) {
-        const data = await res.json() as { authenticated?: boolean; user?: string; authEnabled?: boolean }
+        const data = await res.json() as { authenticated?: boolean; user?: string; authEnabled?: boolean; mustChangePassword?: boolean }
         authEnabled.value = Boolean(data.authEnabled)
         authenticated.value = Boolean(data.authenticated)
         user.value = data.user || ''
+        // Server-side flag (default password still active): survives reloads.
+        mustChangePassword.value = Boolean(data.mustChangePassword)
       } else {
         authenticated.value = !authEnabled.value
         user.value = ''

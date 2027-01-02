@@ -14,7 +14,8 @@
  *   with PORTAL_SECRET, carried in the `ps_session` cookie (or an
  *   `Authorization: Bearer` header). No server-side session store, so
  *   logout only clears the cookie; tokens stay valid until `exp`.
- * - PORTAL_SESSION_TTL (seconds, default 8h) sets the token lifetime.
+ * - PORTAL_SESSION_TTL (seconds, default 8h, clamped to 5 min .. 30 days)
+ *   sets both the token lifetime and the cookie Max-Age.
  */
 
 const crypto = require('node:crypto');
@@ -61,7 +62,22 @@ function isDefaultPassword() {
 function setRuntimePassword(newPass) {
   AUTH_PASS = newPass;
 }
-const SESSION_TTL_SECONDS = Number.parseInt(process.env.PORTAL_SESSION_TTL || '28800', 10); // 8h
+const SESSION_TTL_DEFAULT = 8 * 3600;
+const SESSION_TTL_MIN = 5 * 60;
+const SESSION_TTL_MAX = 30 * 24 * 3600;
+
+/**
+ * Parse PORTAL_SESSION_TTL: whole seconds, clamped to [5 min, 30 days];
+ * anything unparsable (or empty) means the 8 h default.
+ * @param {unknown} raw
+ * @returns {number}
+ */
+function parseSessionTtl(raw) {
+  const s = String(raw ?? '').trim();
+  if (!/^\d+$/.test(s)) return SESSION_TTL_DEFAULT;
+  return Math.min(SESSION_TTL_MAX, Math.max(SESSION_TTL_MIN, Number(s)));
+}
+const SESSION_TTL_SECONDS = parseSessionTtl(process.env.PORTAL_SESSION_TTL);
 
 /** @param {string} input @returns {string} base64url encoding */
 function b64url(input) {
@@ -169,6 +185,7 @@ module.exports = {
   AUTH_USER,
   get AUTH_PASS() { return AUTH_PASS; },
   SESSION_TTL_SECONDS,
+  parseSessionTtl,
   isDefaultPassword,
   setRuntimePassword,
   setRuntimeAuth,

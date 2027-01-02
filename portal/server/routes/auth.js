@@ -41,15 +41,15 @@ const LOGIN_WINDOW_MS    = 15 * 60 * 1000; // 15 min
 const loginAttempts = new Map();
 
 /**
- * Client IP for rate limiting: first X-Forwarded-For entry, else the socket
- * address.
+ * Client IP for rate limiting. `req.ip` honours X-Forwarded-For only for hops
+ * listed in app.js's `trust proxy` (our nginx), so a client talking to the
+ * portal directly, or adding its own X-Forwarded-For entries in front of
+ * nginx's, cannot change the key.
  * @param {import('express').Request} req
  * @returns {string}
  */
 function getClientIp(req) {
-  // Trust X-Forwarded-For only if behind a trusted proxy (nginx)
-  const fwd = req.headers['x-forwarded-for'];
-  return (fwd ? String(fwd).split(',')[0].trim() : null) || req.socket.remoteAddress || 'unknown';
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 /**
@@ -93,15 +93,15 @@ function clearAttempts(ip) {
 function setSessionCookie(res, req, token) {
   // Use Secure only when the request actually arrived over HTTPS (either
   // directly or via a reverse proxy that sets X-Forwarded-Proto).
-  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const isHttps = proto === 'https' || String(process.env.PORTAL_SECURE_COOKIES || '').toLowerCase() === 'true';
+  // req.secure honours X-Forwarded-Proto only from trusted proxies (app.js).
+  const isHttps = req.secure || String(process.env.PORTAL_SECURE_COOKIES || '').toLowerCase() === 'true';
   const attrs = [
     `ps_session=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
     isHttps ? 'Secure' : '',
-    'Max-Age=28800',
+    `Max-Age=${authLib.SESSION_TTL_SECONDS}`, // same lifetime as the token (PORTAL_SESSION_TTL)
   ].filter(Boolean);
   res.setHeader('Set-Cookie', attrs.join('; '));
 }
@@ -125,7 +125,7 @@ router.get('/config', (_req, res) => {
 
 /**
  * GET /api/v1/auth/me — session status for the SPA's router guard.
- * @returns 200 `{ authenticated: true, authEnabled, user }` (user is
+ * @returns 200 `{ authenticated: true, authEnabled, user, mustChangePassword }` (user is
  *          'anonymous' when auth is off); 401 `{ authenticated: false,
  *          authEnabled: true }` without a valid session.
  */
@@ -135,7 +135,7 @@ router.get('/me', (req, res) => {
   }
   const payload = verifySessionToken(readSessionToken(req));
   if (!payload) return res.status(401).json({ authenticated: false, authEnabled: true });
-  return res.json({ authenticated: true, authEnabled: true, user: payload.sub });
+  return res.json({ authenticated: true, authEnabled: true, user: payload.sub, mustChangePassword: isDefaultPassword() });
 });
 
 /**

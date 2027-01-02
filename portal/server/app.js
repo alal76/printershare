@@ -40,10 +40,11 @@ const { makeLogger } = require('./lib/logger');
 
 const app = express();
 
-// nginx is the only thing that can reach the portal's port; trust its
-// X-Forwarded-For so audit log entries record the real client IP instead
-// of nginx's own loopback address.
-app.set('trust proxy', true);
+// Trust X-Forwarded-For only from our own nginx (loopback natively, its fixed
+// compose address in Docker; see lib/network-topology.js). req.ip is then the
+// real client address for audit logs and the login rate limiter, and a client
+// cannot spoof it by sending its own X-Forwarded-For header.
+app.set('trust proxy', require('./lib/network-topology').trustProxyList());
 
 // ── Security / body-parsing middleware ────────────────────────────────────────
 app.use(express.json({ limit: '10mb' }));
@@ -97,8 +98,22 @@ function requireApiAuth(req, res, next) {
   const payload = verifySessionToken(readSessionToken(req));
   if (!payload) return res.status(401).json({ error: 'Authentication required' });
   req.user = payload.sub;
+
+  // Forced password change, enforced server-side: while the factory default
+  // password is active, a session may only change the password or log out
+  // (/auth/me and /auth/config are public above and report the flag). The
+  // SPA routes to /change-password on this reason; a page reload can't skip it.
+  if (auth.isDefaultPassword() && !PASSWORD_CHANGE_PATHS.has(req.path)) {
+    return res.status(403).json({
+      error:  'Change the default admin password first',
+      reason: 'password_change_required',
+    });
+  }
   return next();
 }
+
+/** Endpoints a session may still use while the password must be changed. */
+const PASSWORD_CHANGE_PATHS = new Set(['/api/v1/auth/change-password', '/api/v1/auth/logout']);
 
 app.use(requireApiAuth);
 
