@@ -31,7 +31,8 @@ RUN chmod 0755 /usr/local/bin/ps-nfs-entrypoint
 EXPOSE 2049 111/tcp 111/udp 20048/tcp 20048/udp
 
 # Healthy = nfsd is registered with rpcbind and the export is active.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD rpcinfo -p 127.0.0.1 | grep -qw nfs && exportfs -v | grep -q /exports || exit 1
+# 100003 = NFS program number (Alpine's rpcinfo prints no service names).
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --start-interval=2s --retries=3 \
+    CMD rpcinfo -p 127.0.0.1 | grep -qw 100003 && exportfs -v | grep -q /exports || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/ps-nfs-entrypoint"]

@@ -35,7 +35,7 @@ EXPOSE 445
 VOLUME ["/shared"]
 
 # Healthy = smbd answers an anonymous share listing on loopback.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --start-interval=2s --retries=3 \
     CMD smbclient -L //127.0.0.1 -N -m SMB3 >/dev/null 2>&1 || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/ps-samba-entrypoint"]
