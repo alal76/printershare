@@ -2,6 +2,33 @@
 
 All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Use over Tailscale** on Drivers & setup: installers, addresses and profiles
+  built for the server's Tailscale name (`PRINTERSHARE_TAILSCALE_HOST`, else the
+  MagicDNS name from `tailscale status --json`, else the Tailscale IP), with a
+  clear note that Bonjour/mDNS does not work over Tailscale.
+- **iPhone/iPad AirPrint profile**: `GET /api/v1/setup/printers/:queue/airprint.mobileconfig`
+  (LAN and `?via=tailscale` variants), unsigned, validated and XML-escaped.
+- **Remote use & setup** guide (`/help`): plain-language steps per OS, a
+  compatibility table, a QR code that opens `/setup` on a phone, print-friendly.
+- ChromeOS tab (Chromebooks were detected as Linux), iPadOS detection for
+  desktop-mode iPads, full Android instructions (Default Print Service, add by
+  address, Mopria, Samsung / Fire), Windows on ARM / older Windows 10 notes.
+- Tablet layout: icon rail at 768–1023px; phones get a **More** menu in the
+  bottom bar for Sharing, Drivers & setup, Help, Documents and Settings.
+- Playwright: layout/overflow test for every main route at 360/768/1280px;
+  iPad, iPad Pro 11, Galaxy Tab S4, Firefox, WebKit and Edge projects in the
+  nightly/manual `e2e-extended` workflow.
+
+### Fixed
+- `POST /api/v1/wizard/rclone-auth` no longer passes the OAuth token (or S3
+  keys) on the `rclone config create` command line, where other local users
+  could read it from the process list. The remote is written straight into
+  rclone's config file (mode 0600, atomic replace).
+- No horizontal overflow on phones: device rows wrap, long names and URLs break.
+
 ## [1.3.0] — 2027-01-02
 
 ### Added

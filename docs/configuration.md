@@ -41,6 +41,7 @@
 | `RCLONE_BUCKET` | `Scans` | Destination path/bucket on the remote; files land in `<path>/YYYY-MM-DD/` |
 | `RCLONE_GDRIVE_REMOTE` | — | rclone remote name for Google Drive |
 | `RCLONE_ONEDRIVE_REMOTE` | — | rclone remote name for OneDrive |
+| `PRINTERSHARE_TAILSCALE_HOST` | auto | Host name (or IP, no port) used for the *Away, over Tailscale* installers and AirPrint profiles on Drivers & setup. Default: the MagicDNS name from `tailscale status --json`, else the Tailscale IP |
 | `TAILSCALE_AUTH_KEY` | — | Tailscale auth key for VPN |
 | `PORTAL_PUBLIC_SETUP` | `false` | `true` lets unauthenticated LAN guests open the Drivers & setup page and its read-only download endpoints — see [drivers-and-setup.md](drivers-and-setup.md) |
 | `PRINTERSHARE_HOST` | — | Host name or IP written into generated installers; empty = the address the visitor used |

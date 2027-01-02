@@ -41,10 +41,11 @@ All routes under `/api/v1/` except `/auth/*` and `/health` require a valid sessi
 | `GET`    | `/wizard/quirks?vidpid=…` | Per-device driver hints |
 | `GET`    | `/wizard/driver-check?vidpid=…&make=…` | Driver availability + quirks lookup |
 | `POST`   | `/wizard/apply-quirks` | Reconcile SANE config against connected USB devices |
-| `GET`    | `/setup` | Shared printers + scanners with per-OS download URLs (public if `PORTAL_PUBLIC_SETUP=true`) |
+| `GET`    | `/setup` | Shared printers + scanners with per-OS download URLs (public if `PORTAL_PUBLIC_SETUP=true`); `?via=tailscale` builds them for the Tailscale name (`409` if none) |
 | `GET`    | `/setup/printers/:queue/install.sh` | macOS/Linux installer |
 | `GET`    | `/setup/printers/:queue/install.ps1` | Windows 10/11 PowerShell installer |
 | `GET`    | `/setup/printers/:queue/install.bat` | Windows `.bat` wrapper (ExecutionPolicy Bypass) |
+| `GET`    | `/setup/printers/:queue/airprint.mobileconfig` | Unsigned iOS/iPadOS AirPrint profile (`?via=tailscale`, `?tls=0\|1`) |
 | `GET`    | `/setup/printers/:queue/ppd` | The queue's PPD as served by CUPS |
 | `GET`    | `/setup/printers/:queue/drivers/:os/:file` | Admin-supplied vendor driver file |
 | `GET`    | `/logs/:service` | Tail service logs |
