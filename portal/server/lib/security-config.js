@@ -35,7 +35,7 @@ const END_MARK   = '# END PrinterShare managed block';
 /** Upper bound on the number of allowed networks (keeps generated files sane). */
 const MAX_NETWORKS = 16;
 
-/** The Tailscale CGNAT range, built at runtime (100.64.0.0/10). */
+/** The Tailscale CGNAT range (RFC 6598 shared address space, /10), built at runtime. */
 const TAILSCALE_CIDR = `${[100, 64, 0, 0].join('.')}/10`;
 
 /** Passwords that must never be accepted, whatever their length. */
