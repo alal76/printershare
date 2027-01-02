@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <div class="min-h-screen bg-gradient-to-br from-primary-50 to-blue-100 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl shadow-xl w-full max-w-md p-6">
@@ -86,6 +86,16 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Forced password-change page (route `/change-password`). The router guard
+ * sends the user here while `auth.mustChangePassword` is set (e.g. after
+ * first login with the generated/default admin password).
+ *
+ * Client-side checks (match + min. 8 chars) are convenience only; the server
+ * re-validates. Calls `POST /api/v1/auth/change-password` with
+ * `{ currentPassword, newPassword }`; on success clears the flag locally and
+ * goes to `/dashboard`, otherwise shows the server's `{ error }` message.
+ */
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { KeyIcon } from 'lucide-vue-next'

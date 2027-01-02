@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
@@ -53,8 +53,10 @@ function findSysfsPath(bus, device) {
 }
 
 /**
- * @param {string} sysfsPath
- * @returns {'suspended' | 'active' | null}
+ * Read the device's runtime PM state from sysfs.
+ * @param {string} sysfsPath device directory from findSysfsPath()
+ * @returns {'suspended' | 'active' | null} (other kernel states such as
+ *          'resuming' are returned verbatim); null if unreadable
  */
 function getRuntimeStatus(sysfsPath) {
   try {
@@ -69,8 +71,16 @@ function getRuntimeStatus(sysfsPath) {
  * 'scan') via `lsusb` + the same parsing the Devices page uses, and make
  * sure it isn't runtime-suspended before the caller talks to it.
  *
+ * Only the *first* matching device is considered (single-device installs
+ * are the norm). Resuming writes "on" to power/control, which also disables
+ * autosuspend for that device until the next re-plug — that requires write
+ * access to sysfs (root in native mode, a privileged container in Docker);
+ * without it the write fails and is just logged. Synchronous: it busy-waits
+ * up to 800 ms after a resume.
+ *
  * @param {'print' | 'scan'} capability
  * @returns {{ present: boolean, wasAsleep: boolean, vidpid: string | null }}
+ *          never throws
  */
 function wakeAttachedUsbDevice(capability) {
   const lsusb = spawnSync('lsusb', [], { encoding: 'utf8', timeout: 5000 });

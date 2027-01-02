@@ -1,7 +1,18 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
+/**
+ * @store print
+ * @description Pinia store for the Print page: upload-and-print plus the
+ * job queue of the default printer.
+ *
+ * API endpoints (see `server/routes/print.js`):
+ * - `POST   /api/v1/printer/print`     multipart `file` + `printer`
+ * - `GET    /api/v1/printer/queue`     → `{ status, jobs }`
+ * - `DELETE /api/v1/printer/jobs/:id`
+ */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+/** A CUPS job as listed in the queue. */
 export interface PrintJob {
   id:      string
   name:    string
@@ -9,6 +20,13 @@ export interface PrintJob {
   created: string
 }
 
+/**
+ * Upload a file and submit it as a print job.
+ * @param file    - Document to print (type/size checked server-side).
+ * @param printer - Queue name, or `'default'` for the CUPS default.
+ * @returns Parsed JSON response from the server.
+ * @throws Error carrying the backend's `{ error }` message on non-2xx.
+ */
 async function printFile(file: File, printer = 'default') {
   const fd = new FormData()
   fd.append('file', file)
@@ -26,6 +44,7 @@ export const usePrintStore = defineStore('print', () => {
   const printerState = ref<'ok' | 'error' | 'offline' | 'unknown'>('unknown')
   const isLoading   = ref(false)
 
+  /** Reload printer status and job list. Throws on HTTP errors. */
   async function fetchQueue() {
     isLoading.value = true
     try {
@@ -39,6 +58,7 @@ export const usePrintStore = defineStore('print', () => {
     }
   }
 
+  /** Cancel a job; optimistic local removal (response not checked). */
   async function cancelJob(id: string) {
     await fetch(`/api/v1/printer/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' })
     jobs.value = jobs.value.filter(j => j.id !== id)

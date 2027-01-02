@@ -1,4 +1,4 @@
-# PrinterShare User Guide — v1.2.0 Beta
+# PrinterShare User Guide — v1.3.0 Beta
 
 This guide covers installation, first-run setup, daily use, and troubleshooting.
 
@@ -7,7 +7,7 @@ This guide covers installation, first-run setup, daily use, and troubleshooting.
 Define your server address once and reuse throughout this guide:
 
 ```bash
-HOST_IP=192.168.0.159   # replace with your host IP
+HOST_IP=192.168.1.10    # example — replace with your server's IP
 ```
 
 Portal endpoints after installation:
@@ -106,9 +106,10 @@ Step-by-step:
 | **Prerequisites** | Checks USB visibility and system dependencies |
 | **USB Detection** | Reads `lsusb`, matches against the device quirks catalogue, suggests PPD and SANE backend |
 | **Passwords** | Sets Samba share password |
-| **Network** | Confirms nginx ports and CUPS connection |
+| **Network** | Confirms the HTTPS port |
+| **Security** (mandatory) | Strong admin password, auth stays on, allowed client networks (pre-filled from your LAN), and one opt-in switch per guest feature: printing, scanning, Samba guest, NFS export (read-only by default), public Drivers & setup page. All are off by default. A review screen shows exactly what will be written before you apply. Run it again any time: **Settings → Security → Run security setup** |
 | **Cloud** | Optional: configure rclone remote for Google Drive or OneDrive |
-| **Remote Access** | Optional: Tailscale auth key + Cloudflare tunnel token (or connect Tailscale later via browser login in Settings — see §8) |
+| **Remote Access** | Optional: Tailscale auth key (or connect Tailscale later via browser login in Settings — see §8) |
 | **Confirm** | Applies device quirks, creates CUPS queue, starts all services |
 
 You can re-run the wizard at any time from the portal settings page, or reset it:
@@ -121,12 +122,21 @@ curl -X POST http://${HOST_IP}/api/v1/wizard/reset
 
 ## 5. Printing
 
+### 5.0 Drivers & setup page (easiest)
+
+Open `http://${HOST_IP}/setup` on the device you want to set up. It lists every shared
+printer and scanner, opens on the tab for your OS, and offers a one-click installer
+(Windows `.bat`/PowerShell, macOS/Linux `.sh`), the PPD, any vendor driver files the
+admin added, and instructions for phones. To let guests use it without a portal
+login, set `PORTAL_PUBLIC_SETUP=true`. Details: [docs/drivers-and-setup.md](docs/drivers-and-setup.md).
+
 ### 5.1 Windows 10/11 (IPP Everywhere — no driver required)
 
 1. **Settings → Bluetooth & devices → Printers & scanners → Add device**
 2. Windows auto-discovers the printer on the LAN
-3. If not found, click **Add manually** and enter:
-   `http://${HOST_IP}:631/printers/USB-Printer`
+3. If not found, use the installer from the Drivers & setup page, or choose
+   **The printer that I want isn't listed → Select a shared printer by name**, enter
+   `http://${HOST_IP}:631/printers/<queue>`, and pick **Microsoft PS Class Driver**
 
 ### 5.2 macOS / iOS (AirPrint)
 
@@ -230,7 +240,7 @@ reach it — register it manually:
 ### 6.8 Scanning from other devices on the network
 
 The attached scanner is exposed to other devices via eSCL/AirScan automatically — see the
-[README's Client Setup section](README.md#scanning-from-other-devices) for per-OS
+[client setup guide](docs/clients.md#scanning) for per-OS
 details. In short: macOS, iOS, and Linux discover it with no configuration; Windows needs
 the free **Windows Scan** Store app (no native WSD support in this stack).
 
@@ -244,8 +254,14 @@ They can be accessed from any device on the network:
 | Protocol | Address |
 |---|---|
 | Portal download | `http://${HOST_IP}/` → Scan → file list |
-| Samba (Windows/macOS) | `\\${HOST_IP}\scans` or `smb://${HOST_IP}/scans` |
-| NFS (Linux/macOS) | `${HOST_IP}:/exports/scans` |
+| Samba (Windows/macOS) | `\\${HOST_IP}\scans` or `smb://${HOST_IP}/scans` (user `scanner` + `SAMBA_PASS`, unless Samba guest is on) |
+| NFS (Linux/macOS) | Docker: `${HOST_IP}:/` (NFSv4) or `${HOST_IP}:/exports/scans` (NFSv3); native: `${HOST_IP}:<SCANS_PATH>`. Only if NFS was enabled in the Security step; read-only by default |
+
+With **guest printing** off (the default), clients print with the print user
+(`printer` + the password shown once by the Security step). iPhone/iPad and Mac ask
+for it once. Many Android phones and the built-in Windows IPP driver cannot log in;
+if you use those, turn guest printing on. See
+[SECURITY.md](SECURITY.md#authenticated-printing-and-driverless-clients).
 
 ---
 
@@ -268,7 +284,8 @@ journalctl -u nginx -f
 Use the portal **Settings** view to change:
 - Portal admin password
 - Cloud backup remotes
-- Tailscale / Cloudflare config
+- Tailscale config
+- Drivers & setup options (`PORTAL_PUBLIC_SETUP`, `PRINTERSHARE_HOST`)
 
 Or edit the env file directly:
 - Native/LXC: `/etc/printershare/portal.env`
@@ -527,11 +544,11 @@ curl -X POST http://${HOST_IP}/api/v1/wizard/apply-quirks
 
 Before sharing the portal on a wider network:
 
-- [ ] Change the default `changeme` password on first login
-- [ ] Set a strong `PORTAL_SECRET` (`openssl rand -hex 32`)
-- [ ] Verify `PORTAL_AUTH=true` in the env file
-- [ ] Restrict NFS exports to your LAN CIDR (`NFS_ALLOWED_SUBNET`)
+- [ ] Complete the wizard's Security step (strong admin password, auth on, allowed networks)
+- [ ] Check **Settings → Security** shows "Default-deny" and only the guest features you want
+- [ ] Set a strong `PORTAL_SECRET` (`openssl rand -hex 32`; the Security step does this if it is weak)
 - [ ] Keep the host OS and packages up to date (`apt-get upgrade`)
-- [ ] If exposing to the internet, use HTTPS (Cloudflare Tunnel or nginx + Let's Encrypt)
+- [ ] For remote access use Tailscale; don't expose the portal to the internet (if you must, use HTTPS + strong auth)
+- [ ] Leave `PORTAL_PUBLIC_SETUP=false` unless the LAN is trusted
 
 See [SECURITY.md](SECURITY.md) for detailed hardening instructions.

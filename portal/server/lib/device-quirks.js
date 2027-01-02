@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
@@ -133,4 +133,32 @@ function packagesFor(vidpid, make, capabilities) {
   return [...out];
 }
 
-module.exports = { lookup, packagesFor, normalizeVidPid };
+/**
+ * Look up a catalogue record from a CUPS `printer-make-and-model` string
+ * (e.g. "Samsung SCX-3400 Series") when no USB VID:PID is known — used by
+ * the drivers & setup page for network and already-configured queues.
+ * Order: exact device-name containment → tested network device name →
+ * vendor wildcard entry whose `make` is the first word → none.
+ *
+ * @param {string} makeModel
+ * @returns {object | null}
+ */
+function lookupByMakeModel(makeModel) {
+  const mm = String(makeModel || '').toLowerCase().trim();
+  if (!mm) return null;
+  const cat = catalogue();
+  const devices = Object.entries(cat.devices || {});
+  for (const [key, rec] of devices) {
+    if (!key.endsWith(':*') && rec.name && mm.includes(String(rec.name).toLowerCase())) return { key, ...rec };
+  }
+  for (const rec of cat.tested_network || []) {
+    if (rec.name && mm.includes(String(rec.name).toLowerCase())) return { key: 'network', ...rec };
+  }
+  const make = mm.split(/\s+/)[0];
+  for (const [key, rec] of devices) {
+    if (key.endsWith(':*') && rec.make === make) return { key, ...rec };
+  }
+  return null;
+}
+
+module.exports = { lookup, lookupByMakeModel, packagesFor, normalizeVidPid, catalogue };

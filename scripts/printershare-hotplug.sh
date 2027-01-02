@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ============================================================================
 # printershare-hotplug.sh — re-checks the device-quirks catalogue whenever
 # the set of attached USB devices changes, and installs any newly-required
@@ -20,6 +20,19 @@
 #
 # Safe to run repeatedly / concurrently — apply-device-quirks.sh is
 # idempotent and this script flock's itself.
+#
+# Usage:        printershare-hotplug.sh        (no arguments; run by the timer)
+# Environment:  PRINTERSHARE_REPO_DIR  repo checkout (default /opt/printershare)
+# Exit codes:   0 in all normal paths (unchanged USB set, lock busy, no lsusb,
+#               quirks script missing, package install failure — the latter
+#               is logged, not fatal). Non-zero only on unexpected errors
+#               under set -e (e.g. STATE_DIR not writable).
+# Side effects (root):
+#   - /var/lib/printershare/hotplug-seen.txt (last seen VID:PID set)
+#   - /run/printershare-hotplug.lock
+#   - /var/log/printershare-hotplug.log + syslog tag printershare-hotplug
+#   - runs fix-imagemagick-policy.sh and apply-device-quirks.sh (see those
+#     scripts), and apt-get installs any missing catalogue packages
 # ============================================================================
 set -euo pipefail
 

@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # health-check.sh — Verify portal and CUPS are responding
 #
 # Usage:
 #   ./scripts/health-check.sh [--host <host>] [--port <port>]
 #
+# Environment variables:
+#   PORTAL_HOST   Host to probe (default: localhost; --host wins)
+#   PORTAL_PORT   Port to probe (default: 80 = nginx front; --port wins)
+#
+# Each endpoint (portal API /api/v1/health, the SPA at /, CUPS via /cups/)
+# is retried RETRIES×WAIT seconds (≈30 s) so it can be used right after a
+# service restart (deploy.sh does exactly that).
+#
 # Exit codes:
 #   0 — all checks passed
-#   1 — one or more checks failed
+#   1 — one or more checks failed (or an unknown option was given)
+#
+# Side effects: none (read-only HTTP GETs via curl); no root needed.
 # ────────────────────────────────────────────────────────────────
 set -euo pipefail
 

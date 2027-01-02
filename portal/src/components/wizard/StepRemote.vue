@@ -1,11 +1,19 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
+<!--
+  StepRemote — wizard step 9 ("Remote Access", optional). Tailscale toggle
+  and auth key: writes TAILSCALE_AUTH_KEY and COMPOSE_PROFILES ("remote" when
+  enabled, used by the Docker Compose setup) into `config`.
+  No API calls. Props: config. Emits: update:config, valid (always true).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
       Remote Access (Optional)
     </h3>
     <p class="text-sm text-gray-500">
-      Access your printer from outside your home network.
+      Access your printer from outside your home network over a private
+      Tailscale VPN. PrinterShare deliberately does not publish the portal
+      to the public internet.
     </p>
 
     <div class="space-y-3">
@@ -45,35 +53,6 @@
           >tailscale.com/admin</a>
         </p>
       </div>
-
-      <div class="flex items-center gap-3">
-        <input
-          id="cf-enable"
-          v-model="cloudflared"
-          type="checkbox"
-          class="rounded border-gray-300 text-primary-600"
-          @change="update"
-        />
-        <label
-          for="cf-enable"
-          class="text-sm text-gray-700"
-        >Enable Cloudflare Tunnel</label>
-      </div>
-      <div v-if="cloudflared">
-        <label
-          for="cf-token"
-          class="block text-xs font-medium text-gray-700 mb-1"
-        >Cloudflare Tunnel Token</label>
-        <input
-          id="cf-token"
-          v-model="cfToken"
-          type="password"
-          autocomplete="off"
-          placeholder="eyJhIjo..."
-          class="w-full rounded-xl border-gray-200 text-sm"
-          @input="update"
-        />
-      </div>
     </div>
   </div>
 </template>
@@ -89,16 +68,13 @@ const emit  = defineEmits<{
 
 const tailscale   = ref(Boolean(props.config.TAILSCALE_AUTH_KEY))
 const tsKey       = ref(props.config.TAILSCALE_AUTH_KEY      || '')
-const cloudflared = ref(Boolean(props.config.CLOUDFLARE_TUNNEL_TOKEN))
-const cfToken     = ref(props.config.CLOUDFLARE_TUNNEL_TOKEN  || '')
 
 function update() {
   const profiles: string[] = []
-  if (tailscale.value || cloudflared.value) profiles.push('remote')
+  if (tailscale.value) profiles.push('remote')
   emit('update:config', {
     ...props.config,
     TAILSCALE_AUTH_KEY:      tsKey.value,
-    CLOUDFLARE_TUNNEL_TOKEN: cfToken.value,
     COMPOSE_PROFILES:        profiles.join(','),
   })
   emit('valid', true)

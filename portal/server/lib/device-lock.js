@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
@@ -44,6 +44,10 @@ let lastFinishedAt = null;
  * Run a CUPS CLI command (locally or inside the cups container).
  * `args` is the full argv as the user would type it: `['cupsdisable', '-h', q]`.
  * Returns stdout (trimmed) or throws.
+ * @param {string[]} args argv (no shell; queue names come from lpstat)
+ * @param {number} [timeout] ms
+ * @returns {string}
+ * @throws {Error} spawn failure or non-zero exit (stderr, ≤300 chars)
  */
 function runCups(args, timeout = 10_000) {
   const { cmd, args: cmdArgs } = cupsCmd(args);
@@ -58,12 +62,19 @@ function runCups(args, timeout = 10_000) {
   return (r.stdout || '').trim();
 }
 
-/** Best-effort: never throws. */
+/**
+ * Best-effort variant of runCups: never throws.
+ * @param {string[]} args @param {number} [timeout]
+ * @returns {string} stdout, or '' on any failure
+ */
 function tryRunCups(args, timeout) {
   try { return runCups(args, timeout); } catch { return ''; }
 }
 
-/** List every CUPS print queue name. */
+/**
+ * List every CUPS print queue name.
+ * @returns {string[]} queue names; [] if CUPS is unreachable
+ */
 function listQueues() {
   try {
     const out = runCups(['lpstat', '-p'], 5_000);
@@ -84,9 +95,17 @@ function sleep(ms) {
  * Acquire the device lock, hand the USB device from CUPS to SANE, run `fn`,
  * then hand the device back to CUPS.
  *
+ * Note: *every* CUPS queue is held for the duration (not just the one on the
+ * same device) — CUPS can't tell us which queue owns which USB interface
+ * reliably, and holding an unrelated queue for a few seconds is harmless
+ * (jobs just wait in the spool). Only queues we successfully disabled are
+ * re-enabled, so a queue an admin had disabled on purpose stays disabled
+ * unless its cupsdisable call also succeeded.
+ *
  * @template T
  * @param {() => Promise<T>} fn  Async work that needs exclusive USB access.
- * @returns {Promise<T>}
+ * @returns {Promise<T>} resolves/rejects with fn's result; later callers
+ *          still run even if this one rejects
  */
 function withScanLock(fn) {
   queuedCount += 1;

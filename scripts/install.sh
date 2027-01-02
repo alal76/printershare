@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ═══════════════════════════════════════════════════════════════════════════
 # install.sh — Bootstrap installer for PrinterShare (native/LXC only)
 #
@@ -24,6 +24,30 @@
 #   SSH_PASSWORD_AUTH=yes|no        (PasswordAuthentication, default yes)
 #   ENABLE_UFW=yes|no               (skip UFW prompt)
 #   ENABLE_UNATTENDED=yes|no        (skip unattended-upgrades prompt)
+#
+# Prompts read from /dev/tty, so they still work when the script itself is
+# piped into bash (the curl one-liner above).
+#
+# Exit codes:
+#   0 — repository ready (the actual app install is a separate step:
+#       install-native.sh or proxmox/install.sh, printed at the end)
+#   1 — not root, no /etc/os-release, or any failing command (set -e)
+#
+# Side effects (root required) — this touches system-wide settings:
+#   - may change hostname (/etc/hostname, /etc/hosts 127.0.1.1 line),
+#     timezone (/etc/timezone, /etc/localtime) and generate en_US.UTF-8
+#   - optionally installs/configures openssh-server (edits
+#     /etc/ssh/sshd_config: Port, PermitRootLogin, PasswordAuthentication,
+#     X11Forwarding, PrintMotd, AcceptEnv) and reloads sshd
+#   - optionally enables unattended-upgrades (/etc/apt/apt.conf.d/20auto-upgrades)
+#   - optionally RESETS ufw and opens 22(or SSH_PORT)/80/443/631/445/2049
+#     tcp and 5353 udp
+#   - clones/updates the repo in INSTALL_DIR, creates .env from
+#     .env.example, creates the scans directory (mode 777)
+#
+# NOTE: the script still calls `docker compose build/up` after cloning (a
+# leftover of the former Docker mode) even though the header says
+# native/LXC only; on a host without Docker that step fails under set -e.
 # ═══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 
@@ -294,6 +318,8 @@ msg_ok "After install, use:        sudo bash scripts/deploy.sh  (to update/resta
 # ═══════════════════════════════════════════════════════════════════════════
 # update_script() — called when re-running on an existing install
 # (mirrors the community-scripts/ProxmoxVE pattern used in update_script())
+# NOTE: nothing in this file invokes it; it is kept for parity with the
+# community-scripts layout. Use scripts/deploy.sh to update native installs.
 # ═══════════════════════════════════════════════════════════════════════════
 update_script() {
   step "Updating PrinterShare..."

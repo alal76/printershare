@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
@@ -20,6 +20,17 @@
  * DELETE /api/v1/devices/scanner/network/:name – Remove a static network scanner entry.
  * POST   /api/v1/devices/printer/:name/test  – Print the CUPS test page.
  * POST   /api/v1/devices/reset      – Remove all CUPS printers + clear wizard.
+ * POST   /api/v1/devices/printer/:name/action     – enable/disable/accept/reject/cancel-jobs.
+ * GET    /api/v1/devices/printer/:name/attributes – List driver options (lpoptions -l).
+ * POST   /api/v1/devices/printer/:name/option     – Set one driver option.
+ * POST   /api/v1/devices/recover    – Re-enable queues / free the USB interface for SANE.
+ *
+ * All routes require a session (app.js middleware). Security model: every
+ * external command is spawned with an argv array (never a shell, except the
+ * fixed sysfs scan in readSysfsUsbDevice, whose only interpolated values are
+ * regex-validated hex ids), and every client-supplied identifier is checked
+ * against one of the SAFE_* allow-list regexes below before use. Error
+ * messages returned to the client are truncated CLI stderr.
  */
 
 const router = require('express').Router();
@@ -33,6 +44,7 @@ const { cupsCmd, scanCmd, isNative } = require('../lib/deployment');
 const { getDefaultScanner, setDefaultScanner } = require('../lib/scanner-prefs');
 const { listNetworkScanners, addNetworkScanner, removeNetworkScanner } = require('../lib/network-scanner');
 const { ensureAwakeForPrinterUri } = require('../lib/device-wake');
+const { collectSaneRaw, parseSaneScanners } = require('../lib/sane-scanners');
 
 /** Allowed characters in a CUPS printer name. */
 const SAFE_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -91,6 +103,8 @@ function getDefaultPrinterName() {
  *   default is 1MB); `lpinfo -m` alone can exceed that with foomatic-db +
  *   gutenprint + hplip installed, so callers with large output raise this.
  * @returns {string}
+ * @throws {Error} on spawn failure/timeout (`result.error`) or non-zero exit
+ *         (stderr truncated to 400 chars)
  */
 function run(args, timeout = 10_000, maxBuffer = 1024 * 1024) {
   const result = spawnSync(args[0], args.slice(1), {
@@ -111,6 +125,8 @@ function run(args, timeout = 10_000, maxBuffer = 1024 * 1024) {
  * @param {string[]} cupsArgs  e.g. ['lpstat', '-p']
  * @param {number}   [timeout]
  * @param {number}   [maxBuffer]  see {@link run}
+ * @returns {string} trimmed stdout
+ * @throws {Error} see {@link run}
  */
 function runCups(cupsArgs, timeout = 10_000, maxBuffer = undefined) {
   const { cmd, args } = cupsCmd(cupsArgs);
@@ -172,34 +188,6 @@ function runCupsAsync(cupsArgs, timeout = 10_000, maxBuffer = undefined) {
   return runAsync([cmd, ...args], timeout, maxBuffer);
 }
 
-/**
- * Run a command asynchronously and resolve with its combined stdout+stderr
- * regardless of exit code — mirrors the tolerant "just give me whatever
- * came back" semantics `collectSaneRaw` already relied on with
- * `spawnSync` (scanimage routinely exits non-zero while still printing a
- * useful device list). Only a hard spawn failure (e.g. ENOENT) resolves
- * to an empty string, matching the try/catch → '' fallback it replaces.
- * @param {string} cmd
- * @param {string[]} args
- * @param {number} timeout
- * @returns {Promise<string>}
- */
-function spawnRawAsync(cmd, args, timeout) {
-  return new Promise((resolve) => {
-    let child;
-    try {
-      child = spawn(cmd, args, { timeout });
-    } catch {
-      resolve('');
-      return;
-    }
-    let out = '';
-    child.stdout.on('data', d => { out += d.toString('utf8'); });
-    child.stderr.on('data', d => { out += d.toString('utf8'); });
-    child.on('error', () => resolve(out));
-    child.on('close', () => resolve(out));
-  });
-}
 
 /**
  * Map an lpstat detail string to a printer state token.
@@ -366,6 +354,12 @@ function getPrinterUri(name) {
 /**
  * GET /api/v1/devices
  * Returns USB devices (from lsusb) and CUPS printers (from lpstat).
+ * Polled by the Dashboard/Devices pages. Each data source fails soft (an
+ * unreachable CUPS/SANE just yields an empty list), so this always
+ * answers 200.
+ * @returns 200 `{ usb: UsbDevice[], printers: Printer[], scanners: Scanner[] }`
+ *          where printers carry state/reasons/job counts/driver info and
+ *          scanners carry a `default` flag from lib/scanner-prefs.
  */
 router.get('/', async (_req, res) => {
   // Run `scanimage -L` exactly once and reuse the output for both the
@@ -424,64 +418,6 @@ router.get('/', async (_req, res) => {
   res.json({ usb, printers, scanners });
 });
 
-/**
- * Parse `scanimage -L` output into a list of scanner descriptors.
- * Output format:
- *   device `xerox_mfp:libusb:001:002' is a Samsung SCX-3400 Series ...
- * @returns {Array<{device:string, vendor:string, model:string, type:string}>}
- */
-// `scanimage -L` is expensive — sane-airscan's eSCL/WS-Discovery probing
-// alone routinely takes 8-11s, measured live (a device with both a USB
-// and a network/airscan entry is worst-case, since both backends get
-// probed). Under Node's single-threaded event loop, every spawnSync call
-// this slow blocks *all* other requests for its full duration, not just
-// the caller's — confirmed live: a /health request fired 0.5s after a
-// /devices request wasn't served until the /devices request's own
-// spawnSync finished, ~8s later. With GET /devices polled every 30s from
-// the Dashboard, that's a large fraction of the portal's time spent
-// completely unresponsive. Caching the raw probe result is the direct
-// fix: polling this often doesn't need genuinely fresh data every time.
-const SANE_RAW_CACHE_TTL_MS = 15_000;
-let _saneRawCache = null; // { ts: number, raw: string }
-
-/**
- * Run `scanimage -L` (cached — see above) and return its combined
- * stdout+stderr. Helpers that need different views of the data (scanner
- * descriptors / USB bus:device pairs) parse this raw output instead of
- * re-invoking the CLI.
- *
- * Async via `spawn`, not `spawnSync`: this command was measured taking
- * 8-11s, and under spawnSync that blocks the *entire* Node process for
- * that whole duration — every other in-flight request too, not just this
- * one (confirmed live: a concurrent /health request stalled for the same
- * ~8s). The cache above already keeps this off the hot path for most
- * calls; this is what fixes the remaining cache-miss case.
- * @returns {Promise<string>}
- */
-async function collectSaneRaw() {
-  const now = Date.now();
-  if (_saneRawCache && (now - _saneRawCache.ts) < SANE_RAW_CACHE_TTL_MS) {
-    return _saneRawCache.raw;
-  }
-  const { cmd, args } = scanCmd(['scanimage', '-L']);
-  // Generous timeout — the command itself has been observed taking
-  // ~10.7s; a shorter bound risks the kill signal truncating mid-flush
-  // rather than the command ever completing cleanly.
-  const raw = await spawnRawAsync(cmd, args, 20_000);
-  _saneRawCache = { ts: now, raw };
-  return raw;
-}
-
-/** @param {string} raw */
-function parseSaneScanners(raw) {
-  const out = [];
-  const re = /^device `([^']+)'\s+is\s+a\s+(\S+)\s+(.+?)\s+(\S+)\s*$/gm;
-  let m;
-  while ((m = re.exec(raw)) !== null) {
-    out.push({ device: m[1], vendor: m[2], model: m[3], type: m[4] });
-  }
-  return out;
-}
 
 // `lpinfo -v` does live backend/device discovery (USB + network) on every
 // call — measured at ~2s on this host — same blocking-the-whole-server
@@ -532,7 +468,7 @@ async function collectCupsPrinterMakes() {
  * Collect bus/device pairs of USB scanners detected by SANE.
  * @returns {Array<{bus:string, device:string}>}
  */
-/** @param {string} raw */
+/** @param {string} raw cached `scanimage -L` output (collectSaneRaw) */
 function parseSaneUsbDevices(raw) {
   const result = [];
   const re = /libusb:(\d{3}):(\d{3})/g;
@@ -594,6 +530,12 @@ async function findCupsUriForVidPid(vidpid) {
  * whose idVendor:idProduct matches `vidpid`.
  * @param {string} vidpid
  * @returns {{ manufacturer:string, product:string, serial:string } | null}
+ * @throws {Error} if the shell command fails (caught by the caller)
+ *
+ * Security: this is the one place in this file that uses `sh -c`, and
+ * `vid`/`pid` are interpolated into the script. That is only safe because
+ * the sole caller (POST /printer/auto-add) has validated `vidpid` against
+ * SAFE_VIDPID (4 hex digits each) — keep it that way for any new caller.
  */
 function readSysfsUsbDevice(vidpid) {
   const [vid, pid] = vidpid.toLowerCase().split(':');
@@ -624,7 +566,10 @@ function readSysfsUsbDevice(vidpid) {
   };
 }
 
-/** Short, CUPS-friendly make string for a known vendor ID. */
+/**
+ * Short, CUPS-friendly make string for a known vendor ID.
+ * @param {string} vidpid @returns {string} e.g. "Samsung", or '' if unknown
+ */
 function shortMakeForVid(vidpid) {
   const vid = vidpid.split(':')[0]?.toLowerCase();
   const mk = VID_TO_MAKE[vid];
@@ -639,6 +584,11 @@ const VID_TO_MAKE = {
   '05ca': 'ricoh',
 };
 
+/**
+ * Does a CUPS `usb://<Make>/` string belong to this vendor id?
+ * @param {string} vidpid @param {string} make
+ * @returns {boolean} false for vendors not in VID_TO_MAKE
+ */
 function vidpidMatchesMake(vidpid, make) {
   const vid = vidpid.split(':')[0]?.toLowerCase();
   const expected = VID_TO_MAKE[vid];
@@ -648,6 +598,9 @@ function vidpidMatchesMake(vidpid, make) {
 
 /**
  * Suggest a CUPS-safe printer name from a make/model string.
+ * Output always satisfies SAFE_NAME (only [A-Za-z0-9_-], ≤64 chars).
+ * @param {string} make @param {string} model
+ * @returns {string} e.g. "Samsung_SCX-3400_Series"; "Printer" if empty
  */
 function suggestPrinterName(make, model) {
   const raw = `${make}_${model}`.replaceAll(/\s+/g, '_').replaceAll(/[^A-Za-z0-9_-]/g, '');
@@ -668,6 +621,11 @@ function suggestPrinterName(make, model) {
  *    driver → a generic PostScript bootstrap driver; pick a real one via
  *    `driver` or refine afterwards with POST /printer/:name/ppd.
  *  - usb:// with no driver → CUPS auto-selects from installed PPDs.
+ *
+ * An invalid `driver` is silently ignored (the default for the URI scheme
+ * is used). The new queue becomes the system default only if none is set.
+ * @returns 200 `{ ok, name, uri, driver }`; 400 invalid name/URI;
+ *          500 `{error}` if lpadmin fails.
  */
 router.post('/printer', (req, res) => {
   const { name, uri, driver } = req.body ?? {};
@@ -717,6 +675,11 @@ router.post('/printer', (req, res) => {
  * POST /api/v1/devices/printer/auto-add
  * Body: { vidpid: string, name?: string }
  * Looks up the CUPS device URI for a USB vid:pid and registers it as a printer.
+ * The queue is created shared (`printer-is-shared=true`) and server-wide
+ * sharing is switched on (`cupsctl --share-printers`), so it is advertised
+ * to the LAN. An invalid/missing `name` falls back to suggestPrinterName().
+ * @returns 200 `{ ok, name, uri, make, model }`; 400 bad vidpid; 404 no
+ *          URI found for the device; 500 `{error}` if lpadmin/cupsctl fail.
  */
 router.post('/printer/auto-add', async (req, res) => {
   const { vidpid, name } = req.body ?? {};
@@ -753,7 +716,11 @@ router.post('/printer/auto-add', async (req, res) => {
 let _driverCatalog = null; // { ts: number, entries: {id:string, description:string}[] }
 const DRIVER_CATALOG_TTL_MS = 10 * 60 * 1000;
 
-/** @returns {{id:string, description:string}[]} */
+/**
+ * Parsed `lpinfo -m` output, cached for DRIVER_CATALOG_TTL_MS.
+ * @returns {{id:string, description:string}[]}
+ * @throws {Error} if lpinfo fails (not cached, so the next call retries)
+ */
 function getDriverCatalog() {
   const now = Date.now();
   if (_driverCatalog && (now - _driverCatalog.ts) < DRIVER_CATALOG_TTL_MS) {
@@ -778,6 +745,8 @@ function getDriverCatalog() {
  * real driver instead of only the driverless "everywhere" model — needed
  * for any printer that doesn't support IPP Everywhere/AirPrint (older
  * network printers, socket:// / lpd:// raw queues).
+ * Case-insensitive substring match on id or description.
+ * @returns 200 `{ drivers: (first 50 matches), total }`; 500 if lpinfo fails.
  */
 router.get('/drivers', (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
@@ -794,7 +763,8 @@ router.get('/drivers', (req, res) => {
 
 /**
  * DELETE /api/v1/devices/printer/:name
- * Removes the named CUPS printer.
+ * Removes the named CUPS printer (and its queued jobs).
+ * @returns 200 `{ ok: true }`; 400 invalid name; 500 `{error}` (e.g. unknown queue).
  */
 router.delete('/printer/:name', (req, res) => {
   const { name } = req.params;
@@ -812,6 +782,7 @@ router.delete('/printer/:name', (req, res) => {
 /**
  * POST /api/v1/devices/printer/:name/default
  * Sets the named CUPS printer as the system default (`lpadmin -d`).
+ * @returns 200 `{ ok: true, default }`; 400 invalid name; 500 `{error}`.
  */
 router.post('/printer/:name/default', (req, res) => {
   const { name } = req.params;
@@ -831,6 +802,9 @@ router.post('/printer/:name/default', (req, res) => {
  * Body: { device: string }
  * Persists which SANE device id `/api/v1/scans/context` should prefer.
  * SANE has no native "default device" concept, so this is portal-side state.
+ * The id is format-checked (SAFE_SCANNER_DEVICE) but not required to be
+ * currently attached; consumers fall back to the first device if it's gone.
+ * @returns 200 `{ ok: true, default }`; 400 invalid id; 500 write error.
  */
 router.post('/scanner/default', (req, res) => {
   const { device } = req.body ?? {};
@@ -850,6 +824,8 @@ router.post('/scanner/default', (req, res) => {
  * Lists statically-configured network scanners (sane-airscan's
  * airscan.conf [devices] section) — devices outside the mDNS broadcast
  * domain that auto-discovery can't find on its own.
+ * @returns 200 `{ scanners }` (see lib/network-scanner); 400 in Docker mode
+ *          (airscan.conf lives in the scanservjs container there); 500 on read errors.
  */
 router.get('/scanner/network', (_req, res) => {
   if (!isNative()) {
@@ -876,6 +852,12 @@ router.get('/scanner/network', (_req, res) => {
  * is no reliable "is it actually reachable" signal to return here. An
  * unreachable URL will still show up in the device list and only fail
  * when a scan is actually attempted.
+ *
+ * Any protocol other than 'WSD' is stored as 'eSCL'. The name/URL regexes
+ * exclude quotes, commas and newlines, which is what keeps the values from
+ * injecting extra airscan.conf lines.
+ * @returns 200 `{ ok, name, url, protocol }`; 400 Docker mode / invalid
+ *          name / invalid URL; 500 if airscan.conf can't be written.
  */
 router.post('/scanner/network', (req, res) => {
   if (!isNative()) {
@@ -899,6 +881,9 @@ router.post('/scanner/network', (req, res) => {
 
 /**
  * DELETE /api/v1/devices/scanner/network/:name
+ * Removes a static airscan.conf entry (native mode only).
+ * @returns 200 `{ ok: <true if an entry was removed> }`; 400 Docker mode or
+ *          invalid name; 500 on write errors.
  */
 router.delete('/scanner/network/:name', (req, res) => {
   if (!isNative()) {
@@ -920,6 +905,9 @@ router.delete('/scanner/network/:name', (req, res) => {
  * POST /api/v1/devices/printer/:name/action
  * Body: { action: 'enable'|'disable'|'accept'|'reject'|'cancel-jobs'|'resume' }
  * Performs a CUPS printer management action.
+ * 'enable' and 'resume' are synonyms (cupsenable + cupsaccept);
+ * 'cancel-jobs' cancels every job on the queue (`cancel -a`).
+ * @returns 200 `{ ok, action, name }`; 400 invalid name/action; 500 `{error}`.
  */
 router.post('/printer/:name/action', (req, res) => {
   const { name } = req.params;
@@ -954,6 +942,9 @@ router.post('/printer/:name/action', (req, res) => {
  * GET /api/v1/devices/printer/:name/attributes
  * Returns all settable printer-lpadmin options for this printer.
  * Uses `lpoptions -p <name> -l` to enumerate driver options.
+ * The value prefixed with `*` in lpoptions output is the current one.
+ * @returns 200 `{ options: [{ key, label, values: [{ value, label, current }], current }] }`;
+ *          400 invalid name; 500 `{error}`.
  */
 router.get('/printer/:name/attributes', (req, res) => {
   const { name } = req.params;
@@ -990,6 +981,11 @@ router.get('/printer/:name/attributes', (req, res) => {
  * POST /api/v1/devices/printer/:name/option
  * Body: { key: string, value: string }
  * Sets a printer option via `lpadmin -o key=value`.
+ * key/value are restricted to conservative character sets (no '=' in the
+ * key, no quotes/shell metacharacters) and passed as one argv element.
+ * The value is not checked against the option's advertised choices —
+ * lpadmin/CUPS ignore or reject unknown ones.
+ * @returns 200 `{ ok: true }`; 400 invalid name/key/value; 500 `{error}`.
  */
 router.post('/printer/:name/option', (req, res) => {
   const { name } = req.params;
@@ -1012,6 +1008,10 @@ router.post('/printer/:name/option', (req, res) => {
   }
 });
 
+// PPD uploads: server-generated random temp name (client filename is only
+// used for the .ppd extension check), 512 KB cap. The content is further
+// checked for the "*PPD-Adobe:" magic in the route. Rejected files leave
+// req.file undefined → 400.
 const ppdUpload = multer({
   storage: multer.diskStorage({
     destination: os.tmpdir(),
@@ -1028,6 +1028,7 @@ const ppdUpload = multer({
  * so the file has to be copied across the container boundary first.
  * @param {string} localPath
  * @returns {string} path usable in the `runCups(...)` argv
+ * @throws {Error} if `docker cp` fails
  */
 function stageForCups(localPath) {
   if (isNative()) return localPath;
@@ -1037,7 +1038,10 @@ function stageForCups(localPath) {
   return dest;
 }
 
-/** Remove the staged copy inside the cups container, best-effort. */
+/**
+ * Remove the staged copy inside the cups container, best-effort.
+ * @param {string} localPath the same path given to stageForCups()
+ */
 function unstageFromCups(localPath) {
   if (isNative()) return;
   spawnSync('docker', ['exec', 'ps-cups', 'rm', '-f', `/tmp/${path.basename(localPath)}`], { timeout: 5_000 });
@@ -1053,6 +1057,12 @@ function unstageFromCups(localPath) {
  * covering printers with no Debian-packaged driver and no driverless mode,
  * without the portal ever fetching or running untrusted vendor binaries
  * itself.
+ *
+ * Note: a PPD can reference a `*cupsFilter` program, but CUPS only runs
+ * filters already installed in its ServerBin, so an uploaded PPD cannot
+ * introduce new executables. The temp file is always removed.
+ * @returns 200 `{ ok, name, message }`; 400 invalid name / no file / not a
+ *          PPD; 500 `{error}` if staging or lpadmin fails.
  */
 router.post('/printer/:name/ppd', ppdUpload.single('ppd'), (req, res) => {
   const { name } = req.params;
@@ -1087,7 +1097,10 @@ router.post('/printer/:name/ppd', ppdUpload.single('ppd'), (req, res) => {
 
 /**
  * POST /api/v1/devices/printer/:name/test
- * Prints the CUPS test page to the named printer.
+ * Prints the CUPS test page to the named printer (waking it first,
+ * best-effort — see lib/device-wake).
+ * @returns 200 `{ ok, message }` (lp's "request id is …" text);
+ *          400 invalid name; 500 `{error}`.
  */
 router.post('/printer/:name/test', async (req, res) => {
   const { name } = req.params;
@@ -1107,6 +1120,9 @@ router.post('/printer/:name/test', async (req, res) => {
  * POST /api/v1/devices/reset
  * Removes every CUPS printer queue and clears the wizard's persisted state,
  * so the user can re-run device discovery from scratch.
+ * Destructive and unconfirmed server-side — the UI asks for confirmation.
+ * Per-queue failures are collected rather than aborting.
+ * @returns 200 `{ ok: <no errors>, removed: string[], errors: string[] }`
  */
 router.post('/reset', (_req, res) => {
   const removed = [];
@@ -1134,6 +1150,9 @@ router.post('/reset', (_req, res) => {
 /**
  * Run a SANE / scanimage CLI command. In Docker mode this shells into the
  * ps-scanservjs container; in native mode it runs `scanimage` directly.
+ * @param {string[]} args @param {number} [timeout=10000]
+ * @returns {string}
+ * @throws {Error} see {@link run}
  */
 function runScan(args, timeout = 10_000) {
   const { cmd, args: cmdArgs } = scanCmd(args);
@@ -1142,6 +1161,11 @@ function runScan(args, timeout = 10_000) {
 
 /**
  * Detect whether SANE can currently see a scanner.
+ * Uncached (unlike collectSaneRaw) because recovery needs a fresh answer
+ * right after cycling the queues.
+ * NOTE: scanimage prints "device `id' is a …" (backtick-opened), which this
+ * regex (expecting a `'` right after "device ") does not match — compare
+ * parseSaneScanners' pattern in lib/sane-scanners.js.
  * @returns {boolean}
  */
 function saneSeesScanner() {
@@ -1240,6 +1264,9 @@ function cycleCupsQueues(queues, result) {
  * Run device-recovery once.  Returns an object describing what was done so it
  * can be surfaced in logs and the API response.
  *
+ * Synchronous and potentially slow (several CLI calls plus a 1.5 s
+ * busy-wait while cycling), so it blocks the event loop while running.
+ *
  * Recovery actions:
  *   1. If a print queue is `disabled`, run cupsenable (queues sometimes flip
  *      to disabled after a USB transient or CUPS restart).
@@ -1278,7 +1305,10 @@ function runRecovery() {
 /**
  * POST /api/v1/devices/recover
  * Manually trigger the recovery routine.  Same logic that the periodic
- * watcher runs in the background.
+ * watcher runs in the background. (`runRecovery` is also exported for such
+ * a watcher; none is wired up inside the portal at present.)
+ * @returns 200 `{ ok: <no errors>, enabled, cycled, scannerOk,
+ *          usbScannerPresent, errors }`; 500 `{error}` on unexpected failure.
  */
 router.post('/recover', (_req, res) => {
   try {

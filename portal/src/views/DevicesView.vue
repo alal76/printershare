@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <AppShell title="Devices">
     <div class="max-w-3xl space-y-6">
@@ -849,6 +849,22 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Devices page (route `/devices`): manage everything attached to the server.
+ *
+ * - CUPS printers: status, pause/resume, test page, set default, remove,
+ *   settings modal (driver options, replace driver with an uploaded PPD),
+ *   add-printer modal with driver catalogue search (required for raw
+ *   socket:// / lpd:// URIs, optional override for ipp/ipps).
+ * - SANE scanners: list + set default.
+ * - Network scanners: static eSCL/WSD endpoints for scanners outside the
+ *   mDNS broadcast domain (add/remove).
+ * - USB devices: detected devices with capability badges and "auto-add".
+ * - Reset: removes all queues and clears the wizard so discovery can be re-run.
+ *
+ * All API traffic goes through the devices store / its exported helpers
+ * (`/api/v1/devices/*`, see `stores/devices.ts`); failures surface as toasts.
+ */
 import { ref, computed, onMounted } from 'vue'
 import {
   PrinterIcon, ScanIcon, UsbIcon, RefreshCwIcon, PlusIcon,
@@ -931,6 +947,7 @@ async function onOptionChange(key: string, value: string) {
   }
 }
 
+/** Debounced (250 ms, min. 2 chars) driver catalogue search for the add-printer modal. */
 function onDriverSearch() {
   clearTimeout(driverSearchTimer)
   const q = driverQuery.value.trim()
@@ -1011,6 +1028,10 @@ async function onRemoveNetworkScanner(name: string) {
   }
 }
 
+/**
+ * Heuristic: does a CUPS queue already point at this USB device? Matches
+ * the make path segment or the URL-encoded model in the queue's usb:// URI.
+ */
 function isInCups(d: UsbDevice): boolean {
   return devices.printers.some(p => p.uri.includes(`/${d.make}/`) ||
     (d.model && p.uri.includes(encodeURIComponent(d.model))))

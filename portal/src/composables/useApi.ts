@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 /**
  * @composable useApi
  * @description Thin wrapper around `fetch` that sets `loading` / `error`
@@ -26,7 +26,12 @@ export interface ApiCallOptions extends RequestInit {
 /**
  * Creates a stateful API client bound to the current component's lifecycle.
  *
+ * Non-2xx responses are turned into errors using the backend's
+ * `{ error: string }` JSON body when present (all portal routes use that
+ * shape), falling back to `HTTP <status>`.
+ *
  * @template T - Expected shape of the JSON response.
+ * @returns `loading` / `error` refs plus the `call` and `mutate` helpers.
  */
 export function useApi<T = unknown>() {
   const loading = ref(false)
@@ -70,6 +75,7 @@ export function useApi<T = unknown>() {
    * @param url     - Endpoint URL.
    * @param body    - Object to serialise as JSON.
    * @param method  - HTTP method (default `'POST'`).
+   * @returns Parsed response body, or `null` on error (see {@link call}).
    */
   async function mutate(
     url: string,

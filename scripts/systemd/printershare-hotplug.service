@@ -1,3 +1,7 @@
+# PrinterShare — one-shot USB hotplug driver check (scripts/printershare-hotplug.sh,
+# installed as /usr/local/bin/printershare-hotplug.sh), started by
+# printershare-hotplug.timer. Runs as root: it may apt-get install driver
+# packages and edit SANE/CUPS config via apply-device-quirks.sh.
 [Unit]
 Description=PrinterShare USB hotplug driver check (one-shot)
 

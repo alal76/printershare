@@ -13,6 +13,15 @@
 # This script comments out the "@*" path rule and grants read|write to the
 # PDF coder. Idempotent; keeps a one-off backup next to the policy file.
 # Safe to run repeatedly (installers + printershare-hotplug.sh call it).
+#
+# Usage:        sudo scripts/fix-imagemagick-policy.sh      (no arguments)
+# Environment:  none.
+# Exit codes:   always 0 (a host without ImageMagick is simply a no-op).
+# Side effects: edits /etc/ImageMagick-{6,7}/policy.xml in place (root
+#               required), creates <policy>.pre-printershare once, logs
+#               to syslog with tag "printershare" when something changed.
+# Security note: only the two rules scanservjs needs are relaxed; all other
+# ImageMagick policy restrictions (e.g. PS/EPS coders) are left untouched.
 # ============================================================================
 set -euo pipefail
 

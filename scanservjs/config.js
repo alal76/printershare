@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 // scanservjs v3 user config (config.local.js)
 // Reference: https://github.com/sbs20/scanservjs/blob/master/packages/server/config/config.default.js
 //
@@ -25,7 +25,11 @@ module.exports = {
    * rejects unknown names with HTTP 500.
    */
   afterConfig(config) {
-    config.host = '0.0.0.0';
+    // Loopback by default so the UI is only reachable through nginx's
+    // login-gated /scan/ proxy (native installs). The Docker compose file
+    // sets SCANSERVJS_HOST=0.0.0.0 because there the portal/nginx reach it
+    // over the private ps-network (no port is published).
+    config.host = process.env.SCANSERVJS_HOST || '127.0.0.1';
     config.port = 8080;
     config.outputDirectory = OUTPUT_DIRECTORY;
   },

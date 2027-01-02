@@ -1,5 +1,5 @@
 #!/bin/bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ═══════════════════════════════════════════════════════════════════════════
 # install-usbip-server.sh
 #
@@ -7,7 +7,32 @@
 # Allows Windows, macOS, and Linux clients to use the physical USB
 # printer/scanner over the LAN as if it were locally attached.
 #
-# Usage: sudo bash install-usbip-server.sh
+# Usage: sudo bash install-usbip-server.sh        (no arguments)
+#
+# Run this on the machine the printer/scanner is physically plugged into
+# (e.g. a Raspberry Pi); clients then attach with
+# scripts/install-usbip-client.sh or the clients/ helpers.
+#
+# Environment variables: none.
+#
+# Exit codes:
+#   0 — usbipd installed and running
+#   1 — not root, or usbipd not found after installing packages
+#       (other failures abort via set -euo pipefail)
+#
+# Side effects (root required):
+#   - apt installs linux-tools-generic, linux-tools-$(uname -r), hwdata,
+#     usbutils
+#   - loads usbip_core/usbip_host and appends them to /etc/modules
+#   - writes and enables /etc/systemd/system/usbipd.service, which binds
+#     EVERY local USB device for export after each start
+#   - opens TCP 3240 in ufw when ufw is installed
+#   - binds all currently attached USB devices to usbip-host, which
+#     detaches them from their local drivers on this machine
+#
+# Security: USB/IP has no authentication or encryption; anyone who can
+# reach TCP 3240 can attach the exported devices. Restrict it to a trusted
+# LAN/VPN (the ufw rule added here is not source-restricted).
 # ═══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 [[ $EUID -ne 0 ]] && { echo "Run as root: sudo bash $0"; exit 1; }
@@ -35,6 +60,9 @@ echo "==> Creating usbipd systemd service..."
 USBIPD_PATH="$(find /usr/lib/linux-tools -name usbipd 2>/dev/null | sort | tail -1)"
 [[ -z "$USBIPD_PATH" ]] && { echo "ERROR: usbipd not found after install."; exit 1; }
 
+# Unquoted heredoc: ${USBIPD_PATH} is expanded now, while \$3 is escaped so
+# awk (not this shell) sees it. ExecStartPost re-binds all devices because
+# bindings do not survive a reboot or a usbip_host module reload.
 cat > /etc/systemd/system/usbipd.service <<UNIT
 [Unit]
 Description=USB/IP Device Server

@@ -1,4 +1,4 @@
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
@@ -21,7 +21,7 @@ help: ## Show this help
 	@echo ""
 	@echo "  Optional service profiles:"
 	@echo "    docs    — Paperless-ngx document library"
-	@echo "    remote  — Tailscale VPN + Cloudflare Tunnel"
+	@echo "    remote  — Tailscale VPN (private remote access)"
 	@echo "  Usage: COMPOSE_PROFILES=docs,remote make start"
 	@echo ""
 
@@ -32,8 +32,10 @@ setup: ## Create .env from template and host scan directory
 	    sed -e "s|^PORTAL_SECRET=.*|PORTAL_SECRET=$$(openssl rand -hex 32)|" \
 	        -e "s|^PAPERLESS_SECRET_KEY=.*|PAPERLESS_SECRET_KEY=$$(openssl rand -hex 32)|" \
 	        -e "s|^PAPERLESS_DB_PASS=.*|PAPERLESS_DB_PASS=$$(openssl rand -hex 24)|" \
+	        -e "s|^SAMBA_PASS=.*|SAMBA_PASS=$$(openssl rand -hex 12)|" \
+	        -e "s|^CUPS_ADMIN_PASS=.*|CUPS_ADMIN_PASS=$$(openssl rand -hex 12)|" \
 	        .env.example > .env; \
-	    echo "==> .env created with random secrets — set the passwords in it, then run: make build start"; \
+	    echo "==> .env created with random secrets. Next: make start, then complete the Security step of the Setup Wizard in the portal"; \
 	else \
 	    echo "==> .env already exists"; \
 	fi
@@ -50,8 +52,9 @@ wizard: ## Open browser-based setup wizard
 build: ## Build all custom Docker images
 	docker compose build
 
-pull: ## Pull latest upstream images
-	docker compose pull samba nfs nginx
+pull: ## Pull the pinned images (PrinterShare images from ghcr.io + third-party)
+	docker compose pull --ignore-buildable
+	COMPOSE_PROFILES=nfs,docs,remote docker compose pull --ignore-buildable
 
 start: ## Start all containers (default profile)
 	docker compose up -d
@@ -67,7 +70,7 @@ start-docs: ## Start with Paperless-ngx document library
 	COMPOSE_PROFILES=docs docker compose up -d
 	@echo "  Docs       : http://$(SERVER_IP)/docs/"
 
-start-remote: ## Start with Tailscale + Cloudflare remote access
+start-remote: ## Start with Tailscale remote access
 	COMPOSE_PROFILES=remote docker compose up -d
 
 start-all: ## Start all services (all profiles)

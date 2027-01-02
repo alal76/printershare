@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <AppShell title="Documents">
     <div class="h-[calc(100vh-8rem)]">
@@ -33,6 +33,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Documents page (route `/docs`). Embeds the optional Paperless-ngx UI
+ * (reverse-proxied by nginx at `/docs/`) in an iframe when the `paperless`
+ * service reports healthy in `GET /api/v1/health`; otherwise shows an
+ * empty state explaining how to enable it.
+ */
 import { ref, onMounted } from 'vue'
 import { FileTextIcon }   from 'lucide-vue-next'
 import AppShell from '@/components/layout/AppShell.vue'

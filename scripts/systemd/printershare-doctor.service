@@ -1,3 +1,15 @@
+# PrinterShare — one-shot self-check / self-repair run (scripts/printershare-doctor.sh,
+# installed as /usr/local/bin/printershare-doctor.sh), started by
+# printershare-doctor.timer. Runs as root because repairs restart services,
+# edit /etc/sane.d and reset USB devices. Writes /var/lib/printershare/doctor.json
+# which the portal shows on /api/v1/health.
+#
+# Environment: portal.env supplies SCANS_PATH/PORT etc.; the optional
+# /etc/printershare/doctor.env can set PRINTERSHARE_ALERT_WEBHOOK or
+# DOCTOR_STUCK_JOB_MIN (leading '-' = file may be absent).
+# TimeoutStartSec is generous because scanimage -L / -A can each take
+# up to 60-90 s on a slow USB scanner; Nice keeps it out of the way of
+# actual print/scan work.
 [Unit]
 Description=PrinterShare self-check and self-repair (printer/scanner/pipeline)
 After=cups.service network-online.target

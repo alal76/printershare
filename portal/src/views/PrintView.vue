@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <AppShell title="Print">
     <div class="max-w-2xl space-y-6">
@@ -200,6 +200,22 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Print page (route `/print`).
+ *
+ * - Upload & Print: pick/drag a file, choose a queue and submit via
+ *   `printStore.printFile()` → `POST /api/v1/printer/print` (multipart).
+ * - Print queue: jobs from `GET /api/v1/printer/queue`, cancellable via
+ *   `DELETE /api/v1/printer/jobs/:id`.
+ * - "How to print from your device": static per-OS instructions built from
+ *   the hostname the browser used to reach the portal.
+ *
+ * Also loads `GET /api/v1/devices` (devices store) to fill the printer
+ * selector and pre-select the first queue.
+ *
+ * Note: the copies / colour-mode controls are UI-only for now; only the
+ * file and printer are sent to the server.
+ */
 import { ref, computed, onMounted } from 'vue'
 import { PrinterIcon, UploadCloudIcon, FileTextIcon, XIcon } from 'lucide-vue-next'
 import AppShell   from '@/components/layout/AppShell.vue'

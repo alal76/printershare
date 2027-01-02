@@ -1,3 +1,7 @@
+# PrinterShare — schedules printershare-backup.service once a week.
+# Persistent=true catches up a missed run after downtime; the random
+# delay avoids every install backing up at exactly midnight Monday.
+# Enable: systemctl enable --now printershare-backup.timer
 [Unit]
 Description=Weekly PrinterShare config/state backup
 

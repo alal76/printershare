@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # restore.sh — Restore a backup archive created by scripts/backup.sh.
 #
@@ -12,6 +12,24 @@
 #
 # --yes skips the confirmation prompt (for scripted use); otherwise the
 # script lists what it's about to overwrite and asks first.
+#
+# Environment variables (optional; must match what backup.sh used):
+#   PORTAL_DATA_DIR   Where portal state is restored (auto-detected when
+#                     unset: /var/lib/printershare/portal-data, else /app/data)
+#   SCANS_HOST_PATH   Scan directory (default /srv/printershare/scans)
+#
+# Exit codes:
+#   0 — restored, or the user answered "no" at the prompt
+#   1 — not root, missing/invalid archive, not a native install, or any
+#       failing step (set -euo pipefail)
+#
+# Side effects (root required): overwrites /etc/printershare/portal.env,
+# /etc/cups/*, /etc/samba/smb.conf, /etc/sane.d/airscan.conf and the portal
+# data dir; merges (does not delete) scan files; restarts cups, smbd/nmbd
+# and printershare-portal.
+#
+# Security: only restore archives you created yourself — tar extracts
+# straight into /etc as root.
 # ────────────────────────────────────────────────────────────────
 set -euo pipefail
 

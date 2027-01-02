@@ -1,4 +1,20 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
+<!--
+  SettingsView — route `/settings`. Grouped editors for the runtime env file
+  plus admin/maintenance actions:
+    - field groups (network, sharing, retention, passwords, cloud, remote)
+      loaded via GET /api/v1/settings (secrets redacted) and saved per group
+      via PATCH /api/v1/settings (redacted placeholders are never sent back)
+    - <SecurityPosture> summary + link to /settings/security (Security step)
+    - admin login toggle + credentials (PATCH PORTAL_AUTH / PORTAL_USER /
+      PORTAL_PASS)
+    - Tailscale browser login/logout (POST /api/v1/settings/tailscale/login
+      | logout), polling health until connected
+    - optional components (GET /api/v1/services/components, POST
+      …/components/:name/install)
+    - service restarts (POST /api/v1/services/:svc/restart)
+    - wizard reset (POST /api/v1/wizard/reset, then go to /wizard)
+-->
 <template>
   <AppShell title="Settings">
     <div class="max-w-2xl space-y-6">
@@ -18,7 +34,7 @@
       <!-- ── Sharing ─────────────────────────────────────────────────────── -->
       <SettingsSection
         title="File Sharing"
-        description="Samba share and NFS export configuration."
+        description="Samba share naming. Who may connect (networks, guest access, NFS) is set in Security below."
         icon="share"
         :fields="sharingFields"
         :patch="patch"
@@ -40,6 +56,9 @@
         @save="saveGroup('retention', retentionFields)"
         @update:patch="patch = $event"
       />
+
+      <!-- ── Security posture (re-run the wizard's Security step) ──────── -->
+      <SecurityPosture />
 
       <!-- ── Admin Access ────────────────────────────────────────────────── -->
       <Card>
@@ -237,7 +256,7 @@
       <!-- ── Remote Access (advanced) ───────────────────────────────────── -->
       <SettingsSection
         title="Remote Access (Advanced)"
-        description="Reusable Tailscale auth key (for unattended/scripted setup) and Cloudflare Tunnel."
+        description="Reusable Tailscale auth key (for unattended/scripted setup)."
         icon="globe"
         :fields="remoteFields"
         :patch="patch"
@@ -388,6 +407,7 @@ import Card        from '@/components/ui/Card.vue'
 import Button      from '@/components/ui/Button.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
+import SecurityPosture from '@/components/settings/SecurityPosture.vue'
 import { useToastStore }  from '@/stores/toast'
 import { useSystemStore } from '@/stores/system'
 
@@ -413,6 +433,10 @@ function stopTailscalePoll() {
   tailscalePollTimer = undefined
 }
 
+/**
+ * Start a browser-based Tailscale login. Shows the returned login URL and
+ * polls health every 4 s until Tailscale reports connected.
+ */
 async function onTailscaleLogin() {
   tailscaleLoggingIn.value = true
   tailscaleLoginUrl.value  = null
@@ -490,7 +514,6 @@ const networkFields: Field[] = [
 const sharingFields: Field[] = [
   { key: 'SAMBA_WORKGROUP', label: 'Samba Workgroup',  placeholder: 'WORKGROUP' },
   { key: 'SAMBA_SHARE',     label: 'Share Name',       placeholder: 'scans' },
-  { key: 'NFS_ALLOWED_SUBNET', label: 'NFS Allowed Network', placeholder: '192.168.1.0/24', hint: 'CIDR of hosts allowed to mount via NFS' },
 ]
 
 const retentionFields: Field[] = [
@@ -510,7 +533,6 @@ const cloudFields: Field[] = [
 
 const remoteFields: Field[] = [
   { key: 'TAILSCALE_AUTH_KEY',      label: 'Tailscale Auth Key',      secret: true, hint: 'Optional alternative to "Connect via Browser" above — useful for unattended re-provisioning.' },
-  { key: 'CLOUDFLARE_TUNNEL_TOKEN', label: 'Cloudflare Tunnel Token', secret: true },
 ]
 
 const services = ['cups', 'ipp-usb', 'scanservjs', 'samba', 'nginx']
@@ -533,6 +555,7 @@ onMounted(async () => {
 })
 
 // ── Auth toggle ────────────────────────────────────────────────────────────
+/** Flip PORTAL_AUTH (applied live on the server, no restart). */
 async function toggleAuth() {
   savingAuth.value = true
   const next = !authEnabled.value
@@ -553,6 +576,7 @@ async function toggleAuth() {
 }
 
 // ── Save admin credentials ─────────────────────────────────────────────────
+/** Save a new admin password (and username if given). */
 async function saveAdmin() {
   savingAdmin.value = true
   try {
@@ -606,6 +630,10 @@ async function installComponent(name: string) {
 }
 
 // ── Save a group of fields ─────────────────────────────────────────────────
+/**
+ * PATCH the fields of one settings group. Untouched secrets (still the
+ * redaction placeholder) are skipped so the stored value is kept.
+ */
 async function saveGroup(groupName: string, fields: Field[]) {
   savingGroup.value = groupName
   const REDACT = '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022' // ••••••••
@@ -648,6 +676,7 @@ async function restart(svc: string) {
 }
 
 // ── Wizard reset ───────────────────────────────────────────────────────────
+/** Reset wizard state on the server and open /wizard (env file unchanged). */
 async function resetWizard() {
   await fetch('/api/v1/wizard/reset', { method: 'POST' })
   system.wizardCompleted = false

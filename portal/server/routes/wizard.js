@@ -1,19 +1,36 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
  * @module routes/wizard
  * @description Setup-wizard REST endpoints.
  *
- * GET  /api/v1/wizard/state       – Returns the persisted wizard state
- * POST /api/v1/wizard/state       – Advances the wizard step and merges config
- * GET  /api/v1/wizard/prereqs     – Checks platform prerequisites (docker compose / systemd) + rclone
- * POST /api/v1/wizard/rclone-auth – Creates an rclone remote from a pasted token or S3 keys
- * POST /api/v1/wizard/build       – Persists .env and (Docker mode) brings the stack up via SSE
- * POST /api/v1/wizard/reset       – Clears persisted state
+ * GET  /api/v1/wizard/state                – Returns the persisted wizard state
+ * POST /api/v1/wizard/state                – Advances the wizard step and merges config
+ * GET  /api/v1/wizard/prereqs              – Checks platform prerequisites (docker compose / systemd) + rclone
+ * GET  /api/v1/wizard/scan-devices         – SANE scanners (`scanimage -L`)
+ * GET  /api/v1/wizard/discover-network     – mDNS printers/scanners (avahi-browse)
+ * POST /api/v1/wizard/adopt-network-device – add a network printer to CUPS (driverless)
+ * GET  /api/v1/wizard/quirks               – device-quirks record for a VID:PID / make
+ * POST /api/v1/wizard/apply-quirks         – re-run apply-device-quirks.sh (native only)
+ * GET  /api/v1/wizard/driver-check         – is a print/scan driver available?
+ * POST /api/v1/wizard/driver-install       – apt-get driver install, streamed via SSE
+ * POST /api/v1/wizard/rclone-auth          – Creates an rclone remote from a pasted token or S3 keys
+ * POST /api/v1/wizard/build                – Persists .env and (Docker mode) brings the stack up via SSE
+ * POST /api/v1/wizard/reset                – Clears persisted state
+ *
+ * Wizard state (current step, completed flag, collected config) lives in
+ * PORTAL_DATA_DIR/wizard-state.json; only /build writes config to the env
+ * file. Security settings (admin password, ALLOWED_NETWORKS, guest
+ * capabilities) are NOT handled here — the wizard's Security step talks to
+ * routes/security.js directly.
+ *
+ * SSE endpoints (driver-install, build) emit `data: {"type", "data"}` frames
+ * with type `log` | `error` | `complete`.
  */
 
 const router = require('express').Router();
+const { renderXpsHook, XPS_HOOK_PATH } = require('../lib/virtual-printers');
 const fs     = require('node:fs');
 const path   = require('node:path');
 const { spawn, execSync, spawnSync } = require('node:child_process');
@@ -50,12 +67,20 @@ function saveState(state) {
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 }
 
-// GET /api/v1/wizard/state
+/**
+ * GET /api/v1/wizard/state
+ * @returns 200 `{ step, completed, config }` (defaults if no state file)
+ */
 router.get('/state', (_req, res) => {
   res.json(loadState());
 });
 
-// POST /api/v1/wizard/state — advance wizard step
+/**
+ * POST /api/v1/wizard/state — advance wizard step
+ * Body: `{ step: number, data?: object }` — `data` is shallow-merged into
+ * the stored config (not validated here; /build validates before writing).
+ * @returns 200 `{ ok: true, state }`; 400 if `step` is not a number.
+ */
 router.post('/state', (req, res) => {
   const { step, data } = req.body;
   if (typeof step !== 'number') {
@@ -70,7 +95,11 @@ router.post('/state', (req, res) => {
 
 /**
  * Merge key=value pairs from config object into the .env file.
- * Only keys that pass sanitizePatch validation are written.
+ * Only keys that pass sanitizePatch validation are written. (Like
+ * lib/env writeEnvPatch, blank lines are dropped on rewrite.)
+ * @param {string} dotenvPath
+ * @param {Record<string, unknown>} config
+ * @throws {Error} if a value fails validation or the file can't be written
  */
 function mergeEnv(dotenvPath, config) {
   const clean = sanitizePatch(config);
@@ -86,6 +115,12 @@ function mergeEnv(dotenvPath, config) {
   fs.writeFileSync(dotenvPath, lines.filter(Boolean).join('\n') + '\n');
 }
 
+/**
+ * Write one SSE frame.
+ * @param {import('express').Response} res
+ * @param {'log'|'error'|'complete'} type
+ * @param {string} data
+ */
 function sendSse(res, type, data) {
   res.write(`data: ${JSON.stringify({ type, data })}\n\n`);
 }
@@ -103,7 +138,12 @@ function execIn(container, args) {
   return { cmd: 'docker', args: ['exec', container, ...args] };
 }
 
-// GET /api/v1/wizard/prereqs — check required tools are available
+/**
+ * GET /api/v1/wizard/prereqs — check required tools are available
+ * In native mode the `dockerCompose` slot reports systemd + cups.service
+ * instead (key name kept for the UI).
+ * @returns 200 `{ dockerCompose: { ok, detail }, rclone: { ok, detail } }`
+ */
 router.get('/prereqs', (_req, res) => {
   const result = {};
 
@@ -171,6 +211,7 @@ const SCAN_PKG_MAP = {
  * @param {string} make
  * @param {'print' | 'scan'} cap
  * @param {string} [vidpid]
+ * @returns {string[]} de-duplicated apt package names
  */
 function packagesForCap(make, cap, vidpid) {
   const fromQuirks = quirks.packagesFor(vidpid || '', make || '', [cap]);
@@ -178,14 +219,18 @@ function packagesForCap(make, cap, vidpid) {
   return [...new Set([...fromQuirks, ...fromMap])];
 }
 
+/** Packages needed to print with this device. @returns {string[]} */
 function printPackages(make, vidpid) {
   return packagesForCap(make, 'print', vidpid);
 }
+/** Packages needed to scan with this device. @returns {string[]} */
 function scanPackages(make, vidpid) {
   return packagesForCap(make, 'scan', vidpid);
 }
 
 // GET /api/v1/wizard/scan-devices — list SANE-visible scanners via scanimage -L
+// Returns 200 `{ scanners: [{ device, description }], raw }` (always 200;
+// on failure scanners is empty and raw holds the error).
 router.get('/scan-devices', (_req, res) => {
   try {
     const { cmd, args } = scanCmd(['scanimage', '-L']);
@@ -213,6 +258,9 @@ router.get('/scan-devices', (_req, res) => {
  * via ipp-usb / AirPrint) and standalone network printers/scanners.
  *
  * Gracefully returns an empty list if avahi-browse is not installed.
+ * @returns 200 `{ devices: [{ name, service, hostname, address, port,
+ *          proto, uri, kind: 'printer'|'scanner', source: 'mdns' }] }`,
+ *          de-duplicated by address:port.
  */
 router.get('/discover-network', (_req, res) => {
   const devices = [];
@@ -287,7 +335,9 @@ router.get('/discover-network', (_req, res) => {
  *  - Samba share (the scans share is pre-configured at install time)
  *  - The portal print queue
  *
- * Returns { ok, name, uri, message }.
+ * Returns { ok, name, uri, message }; 400 for an invalid name/uri; 500
+ * `{ error, detail }` if lpadmin fails. Also claims the CUPS default
+ * destination if none is set.
  */
 const SAFE_WIZARD_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const SAFE_WIZARD_IPP  = /^ipps?:\/\/[A-Za-z0-9._\-:/]+$/;
@@ -372,6 +422,8 @@ router.post('/apply-quirks', (_req, res) => {
 
 // GET /api/v1/wizard/driver-check — check printer + scanner driver availability
 // Query params: vidpid, make, print=1, scan=1
+// Returns 200 `{ vidpid, make, print, scan, quirks }` where print/scan are
+// `{ ok, packages, detail }` (or null if not requested).
 router.get('/driver-check', (req, res) => {
   const { vidpid = '', make = '', print: wantPrint = '0', scan: wantScan = '0' } = req.query;
   const result = { vidpid, make, print: null, scan: null };
@@ -389,6 +441,13 @@ router.get('/driver-check', (req, res) => {
   res.json(result);
 });
 
+/**
+ * Does CUPS already have a PPD whose `lpinfo -m` line mentions `make`? If
+ * not, which packages would add one?
+ * @param {string} make
+ * @param {string} vidpid
+ * @returns {{ ok: boolean, packages: string[], detail: string }}
+ */
 function checkPrintDriver(make, vidpid) {
   if (make && !SAFE_MAKE.test(make)) {
     return { ok: false, packages: [], detail: 'Invalid make value' };
@@ -414,6 +473,15 @@ function checkPrintDriver(make, vidpid) {
   }
 }
 
+/**
+ * Does `scanimage -L` already list the device (by make, or by USB vendor
+ * id)? If not, which packages might add a backend?
+ * NOTE: with an empty `make`, `includes('')` is always true, so the scanner
+ * is reported as found.
+ * @param {string} make
+ * @param {string} vidpid
+ * @returns {{ ok: boolean, packages: string[], detail: string }}
+ */
 function checkScanDriver(make, vidpid) {
   try {
     const { cmd, args } = scanCmd(['scanimage', '-L']);
@@ -433,6 +501,9 @@ function checkScanDriver(make, vidpid) {
 }
 
 // POST /api/v1/wizard/driver-install — SSE streaming apt-get driver installation
+// Body: { make, capabilities: ['print'|'scan', ...] | "print,scan", vidpid? }
+// make "Virtual-PDF" / "Virtual-XPS" creates a software printer instead.
+// Runs on the host in native mode, in ps-cups / ps-scanservjs in Docker.
 router.post('/driver-install', (req, res) => {
   const { make = '', capabilities = [] } = req.body || {};
   const caps = Array.isArray(capabilities) ? capabilities : String(capabilities).split(',');
@@ -504,6 +575,7 @@ function installVirtualPrinter(make, res) {
   update.on('close', () => doInstallVirtual(packages, queueName, isPdf, res));
 }
 
+/** apt-get install the virtual-printer packages, then create the queue (SSE). */
 function doInstallVirtual(packages, queueName, isPdf, res) {
   const inst = execIn('ps-cups', [
     'apt-get', 'install', '-y', '--no-install-recommends', ...packages,
@@ -529,6 +601,7 @@ function doInstallVirtual(packages, queueName, isPdf, res) {
   });
 }
 
+/** Create a shared cups-pdf queue named `queueName` and end the SSE stream. */
 function setupPdfQueue(queueName, res) {
   sendSse(res, 'log', `==> Registering ${queueName} CUPS queue...`);
   const ad = execIn('ps-cups', [
@@ -545,38 +618,53 @@ function setupPdfQueue(queueName, res) {
   });
 }
 
+/**
+ * Install a cups-pdf PostProcessing hook that converts each PDF to XPS with
+ * ghostscript (script rendered by lib/virtual-printers.js and written with
+ * `tee` over stdin, so no shell expands it), register it in cups-pdf.conf,
+ * then create the queue via setupPdfQueue(). Stops with an SSE error if a
+ * step fails.
+ */
 function setupXpsQueue(queueName, res) {
-  sendSse(res, 'log', `==> Configuring XPS output directory and post-processing hook...`);
-
-  // Write a PostProcessing script that converts PDF→XPS for the Virtual-XPS queue
-  const postScript = [
-    '#!/bin/sh',
-    '# Called by cups-pdf after each job. $1=PDF path, $CUPS_PRINTER=queue name',
-    `[ "$CUPS_PRINTER" = "${queueName}" ] || exit 0`,
-    'OUTDIR=/var/spool/xps-printer/ANONYMOUS',
-    'mkdir -p "$OUTDIR"',
-    'OUT="$OUTDIR/$(basename "${1%.pdf}").xps"',
-    'gs -dNOPAUSE -dBATCH -sDEVICE=xpswrite -sOutputFile="$OUT" "$1" 2>/dev/null && rm -f "$1"',
-  ].join('\n');
-
-  const ws = execIn('ps-cups', [
-    'sh', '-c',
-    `printf '%s\n' ${JSON.stringify(postScript)} > /usr/local/bin/cups-pdf-xps.sh && chmod +x /usr/local/bin/cups-pdf-xps.sh`,
-  ]);
-  const writeScript = spawn(ws.cmd, ws.args);
-
-  writeScript.on('close', () => {
-    // Add PostProcessing line to cups-pdf.conf (idempotent grep+append)
+  sendSse(res, 'log', '==> Configuring XPS output directory and post-processing hook...');
+  let script;
+  try {
+    script = renderXpsHook(queueName);
+  } catch (err) {
+    sendSse(res, 'error', String(err.message));
+    res.end();
+    return;
+  }
+  const native = isNative();
+  const tee = native
+    ? { cmd: 'tee', args: [XPS_HOOK_PATH] }
+    : { cmd: 'docker', args: ['exec', '-i', 'ps-cups', 'tee', XPS_HOOK_PATH] };
+  const writeScript = spawn(tee.cmd, tee.args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  writeScript.stdin.end(script);
+  writeScript.on('error', (err) => { sendSse(res, 'error', `Writing the XPS hook failed: ${err.message}`); res.end(); });
+  writeScript.on('close', (code) => {
+    if (code !== 0) { sendSse(res, 'error', `Writing the XPS hook failed (exit ${code})`); res.end(); return; }
+    // chmod + register the hook in cups-pdf.conf (idempotent grep+append).
     const pc = execIn('ps-cups', [
       'sh', '-c',
-      'grep -q "^PostProcessing" /etc/cups/cups-pdf.conf 2>/dev/null' +
-      ' || echo "PostProcessing /usr/local/bin/cups-pdf-xps.sh" >> /etc/cups/cups-pdf.conf',
+      'chmod 0755 "$1" && { grep -q "^PostProcessing" /etc/cups/cups-pdf.conf 2>/dev/null' +
+      ' || echo "PostProcessing $1" >> /etc/cups/cups-pdf.conf; }',
+      'sh', XPS_HOOK_PATH,
     ]);
     const patchConf = spawn(pc.cmd, pc.args);
-    patchConf.on('close', () => setupPdfQueue(queueName, res));
+    patchConf.on('close', (c) => {
+      if (c !== 0) { sendSse(res, 'error', `Registering the XPS hook failed (exit ${c})`); res.end(); return; }
+      setupPdfQueue(queueName, res);
+    });
   });
 }
 
+/**
+ * Run the apt-get install tasks one after another, streaming output; ends
+ * the SSE stream with `complete` or on the first failure with `error`.
+ * @param {Array<{ container: string, packages: string[], label: string }>} tasks
+ * @param {import('express').Response} res
+ */
 function runTasks(tasks, res) {
   let idx = 0;
   function next() {
@@ -631,6 +719,11 @@ const PROVIDER_TYPE = { dropbox: 'dropbox', gdrive: 'drive', onedrive: 'onedrive
 const PROVIDER_REMOTE = { dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive', s3: 's3' };
 
 // POST /api/v1/wizard/rclone-auth — create rclone remote from pasted token or S3 credentials
+// Body: { provider: 'dropbox'|'gdrive'|'onedrive'|'s3', token?,
+//         s3Config?: { accessKeyId, secretAccessKey, region? } }
+// Returns 200 { ok: true, remote }; 400 for missing/unknown input; 500
+// { error, detail } if `rclone config create` fails or the remote is missing
+// afterwards. Credentials are passed to rclone as argv key=value pairs.
 router.post('/rclone-auth', (req, res) => {
   const { provider, token, s3Config } = req.body || {};
 
@@ -681,6 +774,16 @@ router.post('/rclone-auth', (req, res) => {
 });
 
 
+/**
+ * POST /api/v1/wizard/build — final step (SSE).
+ * Body: `{ config?: Record<string, string> }` — merged into the env file via
+ * mergeEnv() (ALLOWED_SETTINGS keys only) before the stream starts.
+ * Native mode: just marks the wizard completed (services pick up settings
+ * on restart). Docker mode: `docker compose up -d --no-recreate`, then marks
+ * completed on exit 0.
+ * @returns 500 JSON `{ error, detail }` if the env file can't be written;
+ *          otherwise an SSE stream of log/error/complete frames.
+ */
 router.post('/build', (req, res) => {
   const { config } = req.body || {};
   // Single source of truth for this path lives in lib/env.js now — it used
@@ -752,7 +855,8 @@ router.post('/build', (req, res) => {
   // writing .env changes even if the browser tab is closed mid-flight.
 });
 
-// POST /api/v1/wizard/reset
+// POST /api/v1/wizard/reset — back to step 0 with empty config (the env
+// file is left untouched). Returns 200 { ok: true }.
 router.post('/reset', (_req, res) => {
   saveState({ step: 0, completed: false, config: {} });
   res.json({ ok: true });

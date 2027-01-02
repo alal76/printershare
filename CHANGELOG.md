@@ -1,0 +1,106 @@
+# Changelog
+
+All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org/).
+
+## [1.3.0] — 2027-01-02
+
+### Added
+- **Drivers & setup page** (`/setup`) and `/api/v1/setup` endpoints: every shared
+  printer and scanner, with per-OS downloads. Windows 10/11 gets PowerShell + `.bat`
+  installers (IPP directed discovery, then the Microsoft IPP Class Driver, then the
+  Microsoft PS Class Driver). macOS and Linux get `.sh` installers (`lpadmin`, IPP
+  Everywhere, generic PostScript fallback, optional PPD). There are also PPD
+  downloads, driverless instructions for iOS/Android, and per-OS scanner
+  instructions. The page opens on the visitor's OS automatically.
+- Admin-managed vendor driver files (`DRIVERS_DIR/<queue>/<os>/`) and vendor
+  download links (`vendor_drivers` in the quirks catalogue), shown on the setup page.
+- `PORTAL_PUBLIC_SETUP` (opt-in) lets LAN guests use the setup page without a login;
+  `PRINTERSHARE_HOST` / `CUPS_PUBLIC_PORT` control the addresses in generated installers.
+- Multi-arch (amd64 + arm64) images for portal, cups, ipp-usb and scanservjs,
+  published to ghcr.io on release; `docker-compose.yml` pulls them, with `build:` as fallback.
+- `LICENSE` (MIT), `CHANGELOG.md`, `docs/` folder, a generated "Supported & tested
+  devices" table (`scripts/gen-device-table.mjs`, checked in CI), and `docs/esp32.md`.
+- Tested devices recorded in the catalogue: Samsung SCX-3400 (USB, print + scan) and
+  Xerox WorkCentre 3025 (network, IPP).
+
+- **Security step** in the setup wizard (mandatory, re-runnable at Settings → Security):
+  strong admin password, auth forced on, allowed client networks (`ALLOWED_NETWORKS`,
+  pre-filled from the detected LAN), Tailscale-first remote access advice, and explicit
+  per-service guest opt-ins (`GUEST_PRINTING`, `GUEST_SCANNING`, `SAMBA_GUEST`,
+  `NFS_ENABLED`/`NFS_READONLY`, `PORTAL_PUBLIC_SETUP`), all off by default. A review
+  screen shows the rendered `cupsd.conf`, Samba share, exports and AirSane config before
+  applying; applying is idempotent in native and Docker mode. `/api/v1/security`
+  endpoints, plus a posture card on the Settings page.
+- nginx `auth_request` gate (`/api/v1/auth/verify`) for the web scan UI (`/scan/`) and,
+  natively, the eSCL proxy (`/escl/`).
+- In-repo `samba` and `nfs` images (pinned Alpine base, env-driven config, Docker
+  healthchecks), published multi-arch with the other images and smoke-tested in CI.
+- `.github/dependabot.yml` for Docker images, portal npm packages and GitHub Actions (weekly).
+- Inline documentation (file headers and JSDoc) across the portal, scripts and Dockerfiles.
+
+### Changed
+- README is now a short front page; long sections moved into `docs/`.
+- Third-party images are pinned to exact versions. The unmaintained `dperson/samba`
+  and `erichough/nfs-server` images are replaced by the in-repo `samba` and `nfs`
+  images (see docs/deployment.md for why not `dockurr/samba` / `obeoneorg/nfs-server`).
+- `NFS_ALLOWED_SUBNET` is replaced by `ALLOWED_NETWORKS`; the Network wizard step no
+  longer asks for it.
+- The installers no longer export the scans folder over NFS to everyone (`*`), and
+  AirSane defaults to loopback only.
+- scanservjs listens on loopback only (reached through nginx).
+- CI builds every Dockerfile (plus an arm64 smoke build) and shellchecks the client scripts.
+
+### Removed
+- The Cloudflare Tunnel profile (`cloudflared`, `CLOUDFLARE_TUNNEL_TOKEN`) and its UI.
+  Publishing a printer/scanner portal to the internet is a bad default; use Tailscale
+  (see `docs/remote-access.md`).
+
+### Fixed
+- `clients/client-linux.sh` and `client-macos.sh` used `lpadmin -h <server>`, which
+  created the queue on the server instead of the client.
+- The `clients/client-windows.bat` printer option mixed incompatible `Add-Printer`
+  parameter sets and always failed.
+- The portal's auth middleware and `/api/v1/auth/*` now honour runtime auth toggles.
+- Login rate limit could be bypassed by rotating `X-Forwarded-For`: `trust proxy`
+  is now limited to our nginx and the limiter keys on the real client IP.
+- The forced password change could be skipped by reloading the page: it is now
+  enforced server-side (403 `password_change_required`).
+- The Tailscale auth key is no longer passed on the command line
+  (`--auth-key=file:` with a private temp file).
+- Client scripts no longer default the Samba password to `scanner123`: they prompt
+  (hidden) or let the OS prompt, and Linux uses a root-only CIFS credentials file
+  instead of putting the password in `/etc/fstab`.
+- The session cookie now honours `PORTAL_SESSION_TTL` (validated, 5 min – 30 days).
+- `install-native.sh` no longer appends a duplicate `[Scans]` share, keeps the
+  Samba password and a Security-step `cupsd.conf` on re-runs, writes a working
+  native nginx site, and now builds, installs and starts the portal.
+- The Virtual-XPS queue's cups-pdf hook was written out as one broken line.
+- The Cloud Backup step's settings were silently dropped; they are now saved and
+  used by the upload hook (provider + destination path, on/off).
+- NFS paths in the client scripts work for both native and Docker installs.
+- Docker mode: CUPS no longer trusts the whole `172.16.0.0/12` range; only the
+  compose network, and `/admin` only from the portal and nginx containers.
+
+### Upgrade notes
+- **Run Settings → Security → Run security setup once after upgrading.** Until then
+  `ALLOWED_NETWORKS` is empty and the guest toggles are at their defaults (off).
+- Printing now requires the print user (`PRINT_USER`/`PRINT_PASS`) unless guest
+  printing is switched on. Many Android (Mopria) and Windows IPP-class clients cannot
+  authenticate; turn guest printing on if you rely on them.
+- Samba requires `SAMBA_USER`/`SAMBA_PASS` (`make setup` generates one); guest access
+  is opt-in via `SAMBA_GUEST`.
+- NFS is off by default. Enable it in the Security step (read-only by default).
+- Network eSCL scanning (AirSane) is loopback-only unless guest scanning is enabled.
+- Docker: `PORTAL_AUTH` now defaults to `true`.
+- Docker: `ps-network` now has a fixed subnet (`PS_NETWORK_SUBNET`, default
+  `172.30.57.0/24`) and fixed portal/nginx addresses. Run `docker compose down`
+  once before `up -d` so the network is recreated, and change the three `PS_*`
+  values in `.env` if that subnet is already in use on your host.
+- Native installs: re-run the installer to regenerate the scanservjs config with the
+  loopback binding and the nginx `auth_request` gate.
+- If you set `CUPS_EXTRA_PACKAGES`, run `docker compose build cups` after pulling.
+- Remove `CLOUDFLARE_TUNNEL_TOKEN` from `.env`. A leftover `ps-cloudflared`
+  container can be removed with `docker compose up -d --remove-orphans`.
+
+## [1.2.0]
+- Earlier history: see the git log.

@@ -1,10 +1,35 @@
-REM Beta test version v1.2.0
+REM Beta test version v1.3.0
 @echo off
 REM ═══════════════════════════════════════════════════════════════════════════
 REM  client-windows.bat  —  Connect a Windows client to printershare
 REM
 REM  Usage: Double-click, or in an Admin command prompt:
 REM           client-windows.bat <SERVER_IP>
+REM
+REM  Purpose: interactive menu for Windows clients:
+REM    1  map the Samba share \\SERVER\Scans as drive Z: (persistent)
+REM    2  add a printer: first tries the portal's generated PowerShell
+REM       installer (/api/v1/setup/printers/NAME/install.ps1, which picks
+REM       the right driver); if that is unreachable (e.g. portal login
+REM       required) it falls back to the built-in "Microsoft PS Class
+REM       Driver" on an IPP port http://SERVER:631/printers/NAME
+REM    3  USB/IP client instructions (usbipkit / usbip-win)
+REM    4  open the portal in the default browser
+REM
+REM  Environment variables: none read; SERVER_IP, SMB_USER,
+REM  PNAME and CHOICE are set locally (setlocal) from the prompts.
+REM  PNAME is passed to PowerShell through the environment ($env:PNAME)
+REM  rather than pasted into the command text.
+REM
+REM  Exit codes: 0 when quitting via Q.
+REM
+REM  Side effects: deletes any existing Z: mapping before re-mapping it;
+REM  Windows may remember the Samba credentials; the printer step
+REM  downloads printershare-setup.ps1 to TEMP and runs it with
+REM  ExecutionPolicy Bypass (only use this against your own server);
+REM  Add-PrinterDriver/Add-Printer need an elevated (Admin) prompt.
+REM  There is no default Samba password: `net use ... *` prompts for it
+REM  (hidden input), so it is never echoed or stored in a variable.
 REM ═══════════════════════════════════════════════════════════════════════════
 setlocal EnableDelayedExpansion
 
@@ -38,21 +63,27 @@ goto MENU
 echo.
 set /p SMB_USER="Samba username [scanner]: "
 if "!SMB_USER!"=="" set SMB_USER=scanner
-set /p SMB_PASS="Samba password [scanner123]: "
-if "!SMB_PASS!"=="" set SMB_PASS=scanner123
 net use Z: /delete >nul 2>&1
-net use Z: "\\%SERVER_IP%\Scans" "!SMB_PASS!" /user:"!SMB_USER!" /persistent:yes
+REM "*" makes net use prompt for the password without echoing it.
+net use Z: "\\%SERVER_IP%\Scans" * /user:"!SMB_USER!" /persistent:yes
 if %ERRORLEVEL%==0 ( echo =^> Drive Z: mapped. & explorer Z: ) else ( echo ERROR: check IP/credentials. )
 pause & goto MENU
 
 :PRINTER
 echo.
-echo =^> Adding IPP printer via PowerShell...
-powershell -NoProfile -Command ^
-  "$name = Read-Host 'CUPS printer queue name (see http://%SERVER_IP%:631/printers/)'; " ^
-  "Add-Printer -Name \"PS-$name\" -DriverName 'Microsoft IPP Class Driver' " ^
-  "            -PortName \"PS-$name\" -ConnectionName \"http://%SERVER_IP%:631/printers/$name\" -ErrorAction Stop; " ^
-  "Write-Host \"Printer 'PS-$name' added.\""
+echo  Easiest: open http://%SERVER_IP%/setup and download the Windows installer
+echo  for your printer (Drivers ^& setup page).
+echo.
+set /p PNAME="CUPS printer queue name (see http://%SERVER_IP%:631/printers/): "
+echo =^> Trying the portal's generated installer...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference='Stop'; $f=Join-Path $env:TEMP 'printershare-setup.ps1';" ^
+  "try { Invoke-WebRequest -UseBasicParsing -Uri ('http://%SERVER_IP%/api/v1/setup/printers/' + $env:PNAME + '/install.ps1') -OutFile $f; & $f; exit $LASTEXITCODE }" ^
+  "catch { Write-Host 'Installer not reachable (login required?) - adding with the generic PostScript driver.';" ^
+  "  $url = 'http://%SERVER_IP%:631/printers/' + $env:PNAME;" ^
+  "  if (-not (Get-PrinterDriver -Name 'Microsoft PS Class Driver' -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name 'Microsoft PS Class Driver' };" ^
+  "  Add-Printer -Name ('PS-' + $env:PNAME) -DriverName 'Microsoft PS Class Driver' -PortName $url;" ^
+  "  Write-Host ('Printer PS-' + $env:PNAME + ' added.') }"
 pause & goto MENU
 
 :USBIP

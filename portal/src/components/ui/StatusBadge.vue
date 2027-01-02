@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <span
     class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium"
@@ -13,6 +13,14 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Pill-shaped status indicator (coloured dot + text).
+ *
+ * Props:
+ * - `status` - 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'unknown'
+ * - `label`  - optional text overriding the default label for the status
+ * Unknown status values fall back to the "unknown" style. No API calls.
+ */
 import { computed } from 'vue'
 
 type Status = 'ok' | 'warning' | 'error' | 'pending' | 'offline' | 'unknown'

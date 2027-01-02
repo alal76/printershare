@@ -1,9 +1,20 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
- * Parse raw `lsusb` output into structured device objects.
+ * @module services/usb-detect
+ * @description Parse raw `lsusb` output into structured device objects.
  * Enhances with known device database for make/model/capability hints.
+ *
+ * Pure functions only (no I/O besides loading the static JSON database), so
+ * it is straightforward to unit-test. Used by routes/system.js
+ * (GET /api/v1/system/usb), routes/devices.js and lib/usb-power.js.
+ *
+ * Capability resolution order for each device:
+ *   1. data/usb-devices.json entry for the VID:PID (curated, authoritative)
+ *   2. keyword/vendor heuristics on the lsusb description (guessCapabilities)
+ *   3. then OR-ed with live evidence: a matching CUPS USB make → print,
+ *      a SANE libusb bus:device match → scan.
  */
 
 const KNOWN_DEVICES = require('../data/usb-devices.json');
@@ -35,6 +46,10 @@ const PRINTER_VENDOR_IDS = new Set([
  * @param {Array<{bus:string,device:string}>} [enrich.saneUsbDevices]
  *                            Bus/device pairs reported by `scanimage -L`
  *                            (libusb backends).
+ * @returns {Array<{ bus: string, device: string, vid: string, pid: string,
+ *   vidpid: string, name: string, make: string, model: string,
+ *   capabilities: { print?: boolean, scan?: boolean, fax?: boolean, escl?: boolean } }>}
+ *   One entry per parsable lsusb line (hubs included; callers filter).
  */
 function parseUsbDevices(lsusbOutput, enrich = {}) {
   const cupsMakes = (enrich.cupsPrinterMakes || []).map(s => String(s).toLowerCase());
@@ -77,6 +92,14 @@ function parseUsbDevices(lsusbOutput, enrich = {}) {
   return devices;
 }
 
+/**
+ * Heuristic capability guess from the lsusb description and vendor id, used
+ * only when the device is not in the curated database.
+ * @param {string} desc lsusb product description
+ * @param {string} vid  4-hex-digit vendor id
+ * @param {string} _pid product id (unused; kept for signature symmetry)
+ * @returns {{ print: boolean, scan: boolean, fax: boolean, escl: boolean }}
+ */
 function guessCapabilities(desc, vid, _pid) {
   const d = desc.toLowerCase();
   const isPrinterVendor = PRINTER_VENDOR_IDS.has(String(vid).toLowerCase());

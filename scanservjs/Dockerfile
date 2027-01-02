@@ -1,8 +1,25 @@
-# Beta test version v1.2.0
+# Beta test version v1.3.0
+# ============================================================================
+# scanservjs/Dockerfile — web scanning UI (legacy Docker mode).
+#
+# Extends the upstream sbs20/scanservjs image (pinned by digest so rebuilds
+# are reproducible; bump the digest deliberately) with:
+#   - sane-airscan: eSCL/WSD network scanners and ipp-usb eSCL endpoints
+#   - rclone: cloud upload of finished scans (scan-save-upload.sh)
+#   - a cont-init script that configures SANE for attached USB scanners
+#
+# Runtime expectations (docker-compose.yml): /dev/bus/usb bind-mounted plus
+# device_cgroup_rules 'c 189:* rmw' for USB scanners, cap_add NET_ADMIN,
+# no-new-privileges, the scans directory at /app/data/output, the
+# rclone-config volume at /root/.config/rclone, scanservjs/config.js and
+# device-quirks.json mounted read-only, RCLONE_GDRIVE_REMOTE /
+# RCLONE_ONEDRIVE_REMOTE env. The upstream image serves the UI on 8080.
+# ============================================================================
 FROM sbs20/scanservjs@sha256:e42263444a8dd5d533ead7d9eb2ef5fd9ca7a4a80569a6f9c14b7a3c21b9c7ca
 
 LABEL description="Scanservjs web scanner UI with AirScan/eSCL support and rclone cloud upload"
 
+# rclone release fetched from GitHub below (pinned version, per-arch zip).
 ENV RCLONE_VERSION=v1.67.0
 
 RUN set -eux; \
@@ -28,6 +45,7 @@ RUN set -eux; \
     rm -rf /tmp/rclone.zip /tmp/rclone_extract && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# Post-scan hook: saves/uploads each finished scan (see the script header).
 COPY scripts/scan-save-upload.sh /usr/local/bin/scan-save-upload.sh
 
 RUN chmod 755 /usr/local/bin/scan-save-upload.sh && \

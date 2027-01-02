@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ────────────────────────────────────────────────────────────────
 # backup.sh — Back up config + state to a timestamped archive.
 #
@@ -16,6 +16,25 @@
 # Outputs:
 #   ./backups/YYYY-MM-DD_HH-MM-SS.tar.gz
 #
+# Environment variables (all optional):
+#   DEST_DIR          Archive directory (default: <repo>/backups; --dest wins).
+#   PORTAL_DATA_DIR   Portal state dir; auto-detected when unset
+#                     (/var/lib/printershare/portal-data, then /app/data).
+#   SCANS_HOST_PATH   Scan files to include (default: /srv/printershare/scans).
+#
+# Exit codes:
+#   0 — archive written
+#   1 — unknown option, or any failing step (set -euo pipefail)
+#
+# Side effects (run as root — reads /etc/cups, /etc/samba, portal.env):
+#   - creates the archive under DEST_DIR, deletes *.tar.gz there older
+#     than 30 days
+#   - appends a line to /var/log/printershare-backup.log and syslog
+#     (tag printershare-backup)
+#   - Docker mode only: starts throwaway busybox containers to tar volumes
+#   - CUPS private keys (cups/ssl/*.key) are deliberately excluded
+#
+# Run weekly by scripts/systemd/printershare-backup.timer.
 # Restore with scripts/restore.sh.
 # ────────────────────────────────────────────────────────────────
 set -euo pipefail

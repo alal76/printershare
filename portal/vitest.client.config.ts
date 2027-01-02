@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 import { defineConfig } from 'vitest/config'
 import vue  from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'

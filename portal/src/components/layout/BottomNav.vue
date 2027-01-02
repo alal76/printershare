@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 pb-safe z-40">
     <div class="flex items-center justify-around">
@@ -20,6 +20,11 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Mobile bottom navigation bar (hidden on large screens) with the five
+ * main routes; highlights the active route including nested paths.
+ * No props, no API calls.
+ */
 import { useRoute } from 'vue-router'
 import { LayoutDashboardIcon, UsbIcon, ScanIcon, PrinterIcon, ShareIcon } from 'lucide-vue-next'
 

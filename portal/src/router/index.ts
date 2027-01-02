@@ -1,7 +1,18 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+
+/**
+ * SPA routes (HTML5 history mode; Express serves index.html for unknown
+ * paths). Route meta flags:
+ *   - plain: true              render without the AppShell nav chrome
+ *   - public: true             reachable without a session (login page)
+ *   - publicIfSetupOpen: true  public only when the server reports
+ *                              PORTAL_PUBLIC_SETUP=true (Drivers & setup)
+ *   - title                    page title shown in the shell header
+ * Views are lazy-loaded (one chunk per page).
+ */
 
 const routes: RouteRecordRaw[] = [
   {
@@ -49,6 +60,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Sharing' },
   },
   {
+    path: '/setup',
+    component: () => import('@/views/SetupView.vue'),
+    // Public only when the server has PORTAL_PUBLIC_SETUP=true (see guard below).
+    meta: { title: 'Drivers & setup', publicIfSetupOpen: true },
+  },
+  {
     path: '/docs',
     component: () => import('@/views/DocsView.vue'),
     meta: { title: 'Documents' },
@@ -57,6 +74,12 @@ const routes: RouteRecordRaw[] = [
     path: '/settings',
     component: () => import('@/views/SettingsView.vue'),
     meta: { title: 'Settings' },
+  },
+  {
+    // Re-run the wizard's Security step (Settings → Security).
+    path: '/settings/security',
+    component: () => import('@/views/SecurityView.vue'),
+    meta: { title: 'Security setup' },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -69,6 +92,16 @@ export const router = createRouter({
   routes,
 })
 
+/**
+ * Global auth guard. Loads auth state once (`GET /api/v1/auth/config` +
+ * `/me`), then:
+ *   - auth disabled → everything allowed (/login bounces to /dashboard);
+ *   - not signed in → non-public routes redirect to /login?next=<path>;
+ *   - signed in → /login bounces to /dashboard, and a pending forced
+ *     password change pins the user to /change-password.
+ * The server enforces auth on every API call regardless (app.js), so this
+ * guard is UX only.
+ */
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (!auth.initialized) {
@@ -80,7 +113,7 @@ router.beforeEach(async (to) => {
     return true
   }
 
-  const isPublic = Boolean(to.meta.public)
+  const isPublic = Boolean(to.meta.public) || (Boolean(to.meta.publicIfSetupOpen) && auth.publicSetup)
   if (!auth.authenticated && !isPublic) {
     return { path: '/login', query: { next: to.fullPath } }
   }

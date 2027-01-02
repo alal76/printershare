@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <button
     type="button"
@@ -19,6 +19,17 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Design-system button.
+ *
+ * Props:
+ * - `variant` - 'primary' | 'secondary' | 'ghost' | 'danger' (default primary)
+ * - `size`    - 'sm' | 'md' | 'lg' (default md)
+ * - `loading` - shows a spinner and disables the button
+ * - `disabled`
+ * Default slot = label. Native listeners/attrs (e.g. `@click`, `type`) fall
+ * through to the `<button>` element. No API calls.
+ */
 import { computed } from 'vue'
 import { Loader2Icon } from 'lucide-vue-next'
 

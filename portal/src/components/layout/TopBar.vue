@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <header class="h-14 border-b border-gray-100 bg-white flex items-center justify-between px-4 lg:px-8 flex-shrink-0">
     <h1 class="text-base font-semibold text-gray-900">
@@ -42,6 +42,15 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Top header bar: page title (prop `title`, else derived from the route),
+ * banners for printer/scanner reported offline by printershare-doctor,
+ * status dots for the first five services, a mobile Settings link and a
+ * Logout button (only when auth is enabled).
+ *
+ * Reads health from the system store (no fetching of its own); logout calls
+ * `auth.logout()` (→ `POST /api/v1/auth/logout`) then goes to `/login`.
+ */
 import { computed }     from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SettingsIcon, LogOutIcon } from 'lucide-vue-next'

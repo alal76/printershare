@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <!--
     Renders a step-instruction string that may contain a limited set of
@@ -11,6 +11,11 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Props: `text` - instruction string that may contain `<b>`, `<code>` and
+ * `<br>` tags. Security: everything outside that allow-list is dropped
+ * before the string reaches `v-html` (see the template comment).
+ */
 import { computed } from 'vue'
 
 const props = defineProps<{ text: string }>()

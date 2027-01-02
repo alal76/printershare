@@ -1,3 +1,9 @@
+# PrinterShare — one-shot weekly backup of config + portal state.
+# Started by printershare-backup.timer; runs scripts/backup.sh (installed
+# as /usr/local/bin/printershare-backup.sh) as root. Archives land in
+# /var/backups/printershare, older than 30 days are pruned by the script.
+# Installed to /etc/systemd/system/ by the native/Proxmox installers.
+# Manual run: systemctl start printershare-backup.service
 [Unit]
 Description=PrinterShare scheduled config/state backup (one-shot)
 

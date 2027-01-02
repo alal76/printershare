@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <Card>
     <!-- Section header -->
@@ -128,6 +128,17 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * One card of the Settings page: header (icon, title, description), a form
+ * of text/secret fields and a Save button.
+ *
+ * Props: `title`, `description`, `icon` (header icon key), `fields`
+ * (see `SettingsField`), `patch` (current edited values keyed by field
+ * key), `loading` (show skeletons), `saving` (Save button spinner).
+ * Emits: `update:patch` with a new object on every input (`v-model:patch`),
+ * `save` on submit. Secret fields are masked with a per-field reveal
+ * toggle. The parent performs the actual API call.
+ */
 import { ref } from 'vue'
 import {
   NetworkIcon, ShareIcon, ShieldIcon, CloudIcon, GlobeIcon,

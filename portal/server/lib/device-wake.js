@@ -1,4 +1,4 @@
-// Beta test version v1.2.0
+// Beta test version v1.3.0
 'use strict';
 
 /**
@@ -33,7 +33,12 @@ const { makeLogger } = require('./logger');
 
 const log = makeLogger('device-wake');
 
-/** @param {string} uri @returns {{ host: string, port: number } | null} */
+/**
+ * Extract host/port from a network printer URI, applying the scheme's
+ * default port (socket → 9100, lpd → 515, ipp/ipps → 631).
+ * @param {string} uri
+ * @returns {{ host: string, port: number } | null} null for non-network URIs
+ */
 function parseNetworkPrinterTarget(uri) {
   const m = /^(ipps?|socket|lpd):\/\/([^:/?]+)(?::(\d+))?/.exec(uri || '');
   if (!m) return null;
@@ -43,6 +48,8 @@ function parseNetworkPrinterTarget(uri) {
 }
 
 /**
+ * Wake the device behind a CUPS queue before submitting a job.
+ * Never rejects (see module notes).
  * @param {string} uri  CUPS device URI, e.g. from `lpstat -v`.
  * @returns {Promise<{ mechanism: 'usb' | 'wol' | 'none', woke: boolean }>}
  */
@@ -65,9 +72,13 @@ async function ensureAwakeForPrinterUri(uri) {
   return { mechanism: 'wol', woke: result.wokeUp };
 }
 
+// Matches the "usb;VVVV;PPPP" / "usb:VVVV:PPPP" fragment some SANE backends
+// (e.g. smfp) embed in their device ids.
 const USB_SCAN_ID_RE = /usb[;:]([0-9a-f]{4})[;:]([0-9a-f]{4})/i;
 
 /**
+ * Wake a USB scanner before a scan, if the SANE id identifies it as USB.
+ * Synchronous (sysfs writes only); never throws.
  * @param {string} deviceId  SANE device id, e.g. from scanservjs's /context.
  * @returns {{ mechanism: 'usb' | 'none', woke: boolean }}
  */

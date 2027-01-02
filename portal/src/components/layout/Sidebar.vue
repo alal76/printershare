@@ -1,4 +1,4 @@
-<!-- Beta test version v1.2.0 -->
+<!-- Beta test version v1.3.0 -->
 <template>
   <nav class="w-60 flex-col flex-shrink-0 border-r border-gray-100 bg-white p-4 gap-0.5">
     <!-- Logo -->
@@ -59,10 +59,16 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Desktop sidebar navigation: logo, dashboard link and the "manage"
+ * links (Devices, Scan, Print, Sharing, Drivers & setup, Documents) plus
+ * Settings; highlights the active route including nested paths.
+ * No props, no API calls.
+ */
 import { useRoute } from 'vue-router'
 import {
   PrinterIcon, ScanIcon, FileTextIcon, LayoutDashboardIcon,
-  SettingsIcon, UsbIcon, ShareIcon,
+  SettingsIcon, UsbIcon, ShareIcon, DownloadIcon,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -76,6 +82,7 @@ const manageLinks = [
   { to: '/scan',     label: 'Scan',       icon: ScanIcon },
   { to: '/print',    label: 'Print',      icon: PrinterIcon },
   { to: '/sharing',  label: 'Sharing',    icon: ShareIcon },
+  { to: '/setup',    label: 'Drivers & setup', icon: DownloadIcon },
   { to: '/docs',     label: 'Documents',  icon: FileTextIcon },
 ]
 

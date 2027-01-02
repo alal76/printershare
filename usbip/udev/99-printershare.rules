@@ -1,12 +1,28 @@
 # /etc/udev/rules.d/99-printershare.rules
 # Hotplug rules for printershare USB devices.
 # Install with: sudo usbip/install-udev.sh
+#
+# Each rule fires on "add" of a USB device and runs
+# /usr/local/bin/ps-usb-bind.sh with the kernel device name (%k, e.g. 1-1.4).
+# That helper only logs the event and pings the portal; it does not bind
+# drivers itself. TAG+= labels the device so it can be found with
+# `udevadm info` / systemd device units.
+#
+# Not used inside unprivileged LXC containers (udev does not run there);
+# scripts/printershare-hotplug.sh polling covers that case.
 
-# Bind any USB printer (class 07) to the ipp-usb/usbip stack on connect
+# Bind any USB printer (class 07) to the ipp-usb/usbip stack on connect.
+# bDeviceClass 00 = "class defined per interface", which is how printers
+# report themselves; the printer class (07) lives on the interface.
+# NOTE: bInterfaceClass is an attribute of the usb_interface child, not of
+# the usb_device, so udev only matches it here via parent/child lookups on
+# some kernels — the vendor rules below are the reliable trigger.
 ACTION=="add", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="00", ATTR{bInterfaceClass}=="07", \
   TAG+="printershare", RUN+="/usr/local/bin/ps-usb-bind.sh %k"
 
-# Match specific known VID:PID devices
+# Match specific known printer vendors by USB vendor ID (any product):
+#   03f0 HP · 04b8 Epson · 04a9 Canon · 04f9 Brother · 04e8 Samsung
+# (a device matching several rules runs the helper once per match).
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="03f0", TAG+="printershare-hp",  \
   RUN+="/usr/local/bin/ps-usb-bind.sh %k"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="04b8", TAG+="printershare-epson", \
