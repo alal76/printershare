@@ -10,7 +10,7 @@
 #                           public/, create state dirs, write and enable
 #                           printershare-portal.service
 #   ps_write_nginx_site     native nginx site: portal on /, login-gated
-#                           /scan/ (and /escl/ when AIRSANE_PORT is set),
+#                           /scanner/ (and /escl/ when AIRSANE_PORT is set),
 #                           /cups/; replaces the default site
 #   ps_smb_scans_share      add the [Scans] share once, as the same managed
 #                           block the portal's Security step owns (a block it
@@ -73,7 +73,7 @@ ps_write_nginx_site() {
     local escl=""
     if [[ -n "${AIRSANE_PORT:-}" ]]; then
         escl="
-    # AirSane web UI + eSCL endpoints (login-gated like /scan/).
+    # AirSane web UI + eSCL endpoints (login-gated like /scanner/).
     location /escl/ {
         auth_request       /_ps_auth_scan;
         error_page 401 = @ps_login;
@@ -104,7 +104,7 @@ server {
         proxy_set_header   X-Forwarded-Proto \$scheme;
     }
 
-    # Login gate for /scan/ (and /escl/): the portal answers 204 (valid
+    # Login gate for /scanner/ (and /escl/): the portal answers 204 (valid
     # session, or guest scanning enabled in the Security step) or 401.
     location = /_ps_auth_scan {
         internal;
@@ -117,11 +117,18 @@ server {
         return 302 /login?next=\$request_uri;
     }
 
-    # Scanservjs UI + WebSocket (login-gated, see above)
+    # Old scanservjs links (/scan/...) -> /scanner/... ; /scan itself is the
+    # portal's Scan page and falls through to location / above.
     location /scan/ {
+        rewrite ^/scan/(.*)\$ /scanner/\$1 permanent;
+    }
+
+    # Scanservjs UI + WebSocket (login-gated, see above). Under /scanner/ so
+    # it can't shadow the portal's /scan route.
+    location /scanner/ {
         auth_request       /_ps_auth_scan;
         error_page 401 = @ps_login;
-        rewrite            ^/scan/(.*)\$ /\$1 break;
+        rewrite            ^/scanner/(.*)\$ /\$1 break;
         proxy_pass         http://127.0.0.1:$SCANSERVJS_PORT;
         proxy_http_version 1.1;
         proxy_set_header   Upgrade           \$http_upgrade;

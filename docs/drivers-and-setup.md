@@ -16,7 +16,7 @@ by `CrOS`), and the tabs let the visitor switch manually.
 | **iOS / iPadOS** | AirPrint instructions plus a downloadable AirPrint profile (`.mobileconfig`) |
 | **Android** | Default Print Service discovery, manual add by address, Mopria, Samsung / Fire notes |
 | **ChromeOS** | *Add printer → Add manually* values (address, IPP, queue); Scan app note |
-| **Scanners** | Per-OS eSCL/AirScan instructions, plus the web scanner (`/scan/`) as a fallback that works everywhere |
+| **Scanners** | Per-OS eSCL/AirScan instructions, plus the web scanner (`/scanner/`) as a fallback that works everywhere |
 
 Optional vendor driver files and vendor download links are listed under each printer.
 A QR code at the bottom opens the page on a phone, and a link leads to the

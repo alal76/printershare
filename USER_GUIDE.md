@@ -16,7 +16,7 @@ Portal endpoints after installation:
 |---|---|
 | Portal (login + scan + devices) | `http://${HOST_IP}/` |
 | CUPS admin (proxied) | `http://${HOST_IP}/cups/` |
-| scanservjs raw UI | `http://${HOST_IP}/scan/` |
+| scanservjs raw UI | `http://${HOST_IP}/scanner/` |
 | API health check | `http://${HOST_IP}/api/v1/health` |
 
 ---

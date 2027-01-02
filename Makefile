@@ -60,7 +60,7 @@ start: ## Start all containers (default profile)
 	docker compose up -d
 	@echo ""
 	@echo "  Portal     : http://$(SERVER_IP)/"
-	@echo "  Scan UI    : http://$(SERVER_IP)/scan/"
+	@echo "  Scan UI    : http://$(SERVER_IP)/scanner/"
 	@echo "  CUPS admin : http://$(SERVER_IP)/cups/"
 	@echo "  Samba      : \\\\$(SERVER_IP)\\Scans"
 	@echo "  NFS        : $(SERVER_IP):/exports/scans"

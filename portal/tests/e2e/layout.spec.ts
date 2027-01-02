@@ -11,7 +11,7 @@
 import { test, expect } from '@playwright/test'
 import { mockApi } from './support/mock-api'
 
-const ROUTES = ['/dashboard', '/devices', '/scan', '/print', '/sharing', '/setup', '/help', '/docs', '/settings', '/settings/security']
+const ROUTES = ['/dashboard', '/devices', '/scan', '/print', '/sharing', '/sites', '/setup', '/help', '/docs', '/settings', '/settings/security']
 const SIZES = [
   { name: 'phone',   width: 360,  height: 740 },
   { name: 'tablet',  width: 768,  height: 1024 },
@@ -27,15 +27,7 @@ for (const size of SIZES) {
 
     for (const path of ROUTES) {
       test(path, async ({ page }, testInfo) => {
-        if (path === '/scan') {
-          // A hard load of /scan is proxied to scanservjs by vite preview
-          // (server.proxy), so reach the SPA route through the navigation.
-          await page.goto('/dashboard')
-          await page.locator('a[href="/scan"]:visible').first().click()
-          await expect(page).toHaveURL(/\/scan$/)
-        } else {
-          await page.goto(path)
-        }
+        await page.goto(path)
         await expect(page.locator('main')).toBeVisible()
         await page.waitForLoadState('networkidle')
         const m = await page.evaluate(() => {
@@ -59,6 +51,19 @@ for (const size of SIZES) {
     }
   })
 }
+
+test.describe('direct loads', () => {
+  test('loading and reloading /scan shows the portal Scan page, not scanservjs', async ({ page }) => {
+    await mockApi(page)
+    const res = await page.goto('/scan')
+    expect(res?.status()).toBe(200)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Scan' }).first()).toBeVisible()
+    await page.reload()
+    await expect(page).toHaveURL(/\/scan$/)
+    await expect(page.locator('main')).toBeVisible()
+  })
+})
 
 test.describe('navigation per form factor', () => {
   test.beforeEach(async ({ page }) => { await mockApi(page) })

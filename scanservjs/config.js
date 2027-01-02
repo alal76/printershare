@@ -26,7 +26,7 @@ module.exports = {
    */
   afterConfig(config) {
     // Loopback by default so the UI is only reachable through nginx's
-    // login-gated /scan/ proxy (native installs). The Docker compose file
+    // login-gated /scanner/ proxy (native installs). The Docker compose file
     // sets SCANSERVJS_HOST=0.0.0.0 because there the portal/nginx reach it
     // over the private ps-network (no port is published).
     config.host = process.env.SCANSERVJS_HOST || '127.0.0.1';
