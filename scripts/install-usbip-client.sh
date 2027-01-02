@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Beta test version v1.2.0
+# Beta test version v1.3.0
 # ═══════════════════════════════════════════════════════════════════════════
 # install-usbip-client.sh
 #
@@ -15,7 +15,7 @@
 #   sudo bash scripts/install-usbip-client.sh <server-ip> <busid>
 #
 # Example:
-#   sudo bash scripts/install-usbip-client.sh 192.168.0.42 1-1.4
+#   sudo bash scripts/install-usbip-client.sh 192.168.1.42 1-1.4
 #
 # Find <busid> by running on this host after install:
 #   sudo modprobe vhci-hcd && usbip list -r <server-ip>

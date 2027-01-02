@@ -1,4 +1,4 @@
-# PrinterShare User Guide — v1.2.0 Beta
+# PrinterShare User Guide — v1.3.0 Beta
 
 This guide covers installation, first-run setup, daily use, and troubleshooting.
 
@@ -7,7 +7,7 @@ This guide covers installation, first-run setup, daily use, and troubleshooting.
 Define your server address once and reuse throughout this guide:
 
 ```bash
-HOST_IP=192.168.0.159   # replace with your host IP
+HOST_IP=192.168.1.10    # example — replace with your server's IP
 ```
 
 Portal endpoints after installation:
@@ -108,7 +108,7 @@ Step-by-step:
 | **Passwords** | Sets Samba share password |
 | **Network** | Confirms nginx ports and CUPS connection |
 | **Cloud** | Optional: configure rclone remote for Google Drive or OneDrive |
-| **Remote Access** | Optional: Tailscale auth key + Cloudflare tunnel token (or connect Tailscale later via browser login in Settings — see §8) |
+| **Remote Access** | Optional: Tailscale auth key (or connect Tailscale later via browser login in Settings — see §8) |
 | **Confirm** | Applies device quirks, creates CUPS queue, starts all services |
 
 You can re-run the wizard at any time from the portal settings page, or reset it:
@@ -121,12 +121,21 @@ curl -X POST http://${HOST_IP}/api/v1/wizard/reset
 
 ## 5. Printing
 
+### 5.0 Drivers & setup page (easiest)
+
+Open `http://${HOST_IP}/setup` on the device you want to set up. It lists every shared
+printer and scanner, opens on the tab for your OS, and offers a one-click installer
+(Windows `.bat`/PowerShell, macOS/Linux `.sh`), the PPD, any vendor driver files the
+admin added, and instructions for phones. To let guests use it without a portal
+login, set `PORTAL_PUBLIC_SETUP=true`. Details: [docs/drivers-and-setup.md](docs/drivers-and-setup.md).
+
 ### 5.1 Windows 10/11 (IPP Everywhere — no driver required)
 
 1. **Settings → Bluetooth & devices → Printers & scanners → Add device**
 2. Windows auto-discovers the printer on the LAN
-3. If not found, click **Add manually** and enter:
-   `http://${HOST_IP}:631/printers/USB-Printer`
+3. If not found, use the installer from the Drivers & setup page, or choose
+   **The printer that I want isn't listed → Select a shared printer by name**, enter
+   `http://${HOST_IP}:631/printers/<queue>`, and pick **Microsoft PS Class Driver**
 
 ### 5.2 macOS / iOS (AirPrint)
 
@@ -230,7 +239,7 @@ reach it — register it manually:
 ### 6.8 Scanning from other devices on the network
 
 The attached scanner is exposed to other devices via eSCL/AirScan automatically — see the
-[README's Client Setup section](README.md#scanning-from-other-devices) for per-OS
+[client setup guide](docs/clients.md#scanning) for per-OS
 details. In short: macOS, iOS, and Linux discover it with no configuration; Windows needs
 the free **Windows Scan** Store app (no native WSD support in this stack).
 
@@ -268,7 +277,8 @@ journalctl -u nginx -f
 Use the portal **Settings** view to change:
 - Portal admin password
 - Cloud backup remotes
-- Tailscale / Cloudflare config
+- Tailscale config
+- Drivers & setup options (`PORTAL_PUBLIC_SETUP`, `PRINTERSHARE_HOST`)
 
 Or edit the env file directly:
 - Native/LXC: `/etc/printershare/portal.env`
@@ -532,6 +542,7 @@ Before sharing the portal on a wider network:
 - [ ] Verify `PORTAL_AUTH=true` in the env file
 - [ ] Restrict NFS exports to your LAN CIDR (`NFS_ALLOWED_SUBNET`)
 - [ ] Keep the host OS and packages up to date (`apt-get upgrade`)
-- [ ] If exposing to the internet, use HTTPS (Cloudflare Tunnel or nginx + Let's Encrypt)
+- [ ] For remote access use Tailscale; don't expose the portal to the internet (if you must, use HTTPS + strong auth)
+- [ ] Leave `PORTAL_PUBLIC_SETUP=false` unless the LAN is trusted
 
 See [SECURITY.md](SECURITY.md) for detailed hardening instructions.

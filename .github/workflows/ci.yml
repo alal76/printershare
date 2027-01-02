@@ -39,6 +39,9 @@ jobs:
         working-directory: portal
         run: npm run lint
 
+      - name: README device table is up to date
+        run: node scripts/gen-device-table.mjs --check
+
       - name: Type-check
         working-directory: portal
         run: npm run type-check

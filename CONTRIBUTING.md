@@ -4,6 +4,8 @@ Thank you for helping make PrinterShare work with more printers and scanners.
 
 ## The easiest contribution: adding a device
 
+<a id="adding-a-device-or-a-tested-device"></a>
+
 The single most useful contribution is adding an entry to the
 [device quirks catalogue](portal/server/data/device-quirks.json).
 No Node.js or Vue knowledge required — it's a JSON file.
@@ -60,12 +62,32 @@ Fields:
 | `ipp_usb` | no | `true` / `false` — whether ipp-usb works with this device |
 | `airsane` | no | `ok`, `broken`, or `untested` |
 | `notes` | no | Free-text notes shown to the user in the wizard |
+| `vendor_drivers` | no | `[{ "label", "url" }]` — official vendor download pages (https only), shown on the Drivers & setup page. **Links only — never commit driver binaries** (licensing) |
+| `tested` | no | `{ "connection", "print", "scan", "clients" }` — add only if you verified it end-to-end; it puts the device in the README's tested table |
+
+#### Network printers (no USB ID)
+
+Tested network printers go in the top-level `tested_network` array:
+
+```jsonc
+"tested_network": [
+  { "name": "Xerox WorkCentre 3025", "make": "xerox", "connection": "Network (IPP)",
+    "print": true, "scan": false, "clients": "AirPrint, IPP Everywhere, Mopria, Windows",
+    "notes": "…", "vendor_drivers": [{ "label": "Xerox support", "url": "https://www.support.xerox.com/" }] }
+]
+```
+
+#### Regenerate the README table
+
+```bash
+node scripts/gen-device-table.mjs          # CI runs it with --check
+```
 
 ### 3. Test your entry
 
 ```bash
 cd portal
-npm test                       # must pass all 56 tests
+npm test                       # all tests must pass
 ```
 
 Check the wizard shows the right suggestions:
@@ -95,7 +117,7 @@ npm run dev        # starts Vite dev server + Express API with hot reload
 cd portal
 npm run lint        # must be 0 errors, 0 warnings
 npm run type-check  # TypeScript strict check — must exit 0
-npm test            # must pass all 56 tests
+npm test            # all tests must pass
 ```
 
 All three must pass before a PR will be accepted.
