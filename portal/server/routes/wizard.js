@@ -199,7 +199,8 @@ const PRINT_PKG_MAP = {
 /** Extra apt packages needed in the scanservjs container per scanner make (lowercase). */
 const SCAN_PKG_MAP = {
   hp:      ['libsane-hpaio'],
-  epson:   ['libsane-epson2'],
+  // epson — the epson2 backend ships in libsane1 (no libsane-epson2 package);
+  //         epsonscan2 is a vendor download (scripts/vendor-drivers.sh)
   brother: ['libsane-hpaio'],
   // canon — sane-airscan already installed; escl covered
 };

@@ -1,0 +1,26 @@
+{
+  "$comment": "Optional proprietary scanner drivers that are NOT in the Debian/Ubuntu archive. Nothing here is vendored: scripts/vendor-drivers.sh downloads from the vendor and refuses to install unless the SHA-256 matches. Checksums were computed from the vendor download when the entry was added; if a vendor republishes a file the check fails and the entry must be re-verified and updated deliberately. Entries without a download URL must be fetched by hand from vendor_page and installed with --file and --sha256.",
+  "version": 1,
+  "drivers": {
+    "brscan4": {
+      "label": "Brother brscan4 SANE backend (older Brother MFPs)",
+      "vendor_page": "https://support.brother.com/",
+      "license": "Brother end-user licence (proprietary)",
+      "downloads": {
+        "amd64": {
+          "version": "0.4.11-1",
+          "url": "https://download.brother.com/welcome/dlf105200/brscan4-0.4.11-1.amd64.deb",
+          "sha256": "027b73648722ac8c8eb1a9c419d284a6562cc763feac9740a2b75a683b092972"
+        }
+      },
+      "post_install": "brsaneconfig4 -a name=<name> model=<model> ip=<printer-ip> registers a network scanner; USB scanners are found automatically."
+    },
+    "epsonscan2": {
+      "label": "Epson Scan 2 (ET / WF series)",
+      "vendor_page": "https://support.epson.net/linux/en/epsonscan2.php",
+      "license": "Epson end-user licence (proprietary)",
+      "downloads": {},
+      "post_install": "Epson ships a bundle (.tar.gz) with core + plugin .deb files: extract it and install the core .deb with --file/--sha256 (take the checksum from the vendor page or compute it yourself from a trusted download)."
+    }
+  }
+}
