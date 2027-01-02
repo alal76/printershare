@@ -187,11 +187,26 @@ app.use(express.static(publicDir, { maxAge: '1d', etag: true }));
 // ── SPA catch-all fallback ────────────────────────────────────────────────────
 // Any request that does not match a static asset or an /api/ prefix is
 // forwarded to index.html so that Vue Router handles client-side navigation.
-app.get('*', (req, res) => {
+// Express 5 / path-to-regexp 8 syntax: a bare '*' is no longer valid; the
+// named wildcard in braces matches every path including '/'.
+app.get('/{*splat}', (req, res) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ error: 'Not found' });
   }
   res.sendFile(path.join(publicDir, 'index.html'));
+});
+
+// ── Error handler ────────────────────────────────────────────────────────────
+// Express 5 forwards rejected promises from async handlers here (Express 4
+// left them unhandled). Body-parser errors keep their 4xx status (invalid
+// JSON → 400, too large → 413); anything else is logged and answered with a
+// generic JSON 500, never Express' HTML page with a stack trace.
+const errorLog = makeLogger('http');
+app.use((err, req, res, _next) => {
+  const status = Number.isInteger(err && err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) errorLog.error(`${req.method} ${req.path} failed: ${err && err.stack ? err.stack : err}`);
+  if (res.headersSent) return res.end();
+  return res.status(status).json({ error: status === 500 ? 'Internal server error' : String(err.message || 'Bad request').slice(0, 200) });
 });
 
 module.exports = app;

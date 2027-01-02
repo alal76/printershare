@@ -168,13 +168,14 @@ router.post('/print', upload.single('file'), async (req, res) => {
     return res.status(400).json({ error: 'No file uploaded or unsupported type (PDF/JPEG/PNG only)' });
   }
 
-  const printer = req.body.printer || 'default';
+  const body = req.body ?? {};
+  const printer = body.printer || 'default';
 
   try {
     const { printFile } = require('../services/cups-client');
     const jobId = await printFile(req.file.path, printer, {
-      copies: req.body.copies || '1',
-      color:  req.body.color  || 'auto',
+      copies: body.copies || '1',
+      color:  body.color  || 'auto',
     });
     res.json({ ok: true, jobId });
   } catch (err) {
