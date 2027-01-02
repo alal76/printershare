@@ -63,6 +63,16 @@ For devices the quirks catalogue doesn't know about:
    vendor `.ppd` (plain text, not a binary) can be applied directly via
    `POST /api/v1/devices/printer/:name/ppd`.
 
+### Vendor-only scanner drivers
+
+Some scanner backends are not in the Debian/Ubuntu archive (Brother `brscan4`,
+Epson `epsonscan2`). They are listed under `scan.vendor_packages`, never under
+`scan.packages` (which must be apt-installable). `apply-device-quirks.sh`
+prints a hint for them, and `scripts/vendor-drivers.sh` installs them from the
+vendor's download only when the SHA-256 matches `scripts/vendor-drivers.json`
+(nothing is vendored in this repository). See
+[scanning.md](scanning.md#vendor-scanner-drivers).
+
 There is deliberately **no** path that downloads and executes an arbitrary vendor
 installer — that would mean running untrusted binaries as root, triggered by a USB event
 or a driver search. SANE backends are compiled native code (not a text format like PPD),

@@ -28,6 +28,16 @@ All routes under `/api/v1/` except `/auth/*` and `/health` require a valid sessi
 | `GET`    | `/scans/:filename` | Download a scan file |
 | `DELETE` | `/scans/:filename` | Delete a scan file |
 | `POST`   | `/scans/combine` | Merge single-page PDFs into one via `pdfunite` |
+| `POST`   | `/scans/run` | Run a scan; optional `presetId` and `processing: { ocr, deskew, rotate, removeBlank, blankThreshold }` queue post-processing (response includes `job`) |
+| `POST`   | `/scans/process` | Queue post-processing for a saved scan `{ file, processing }` → 202 `{ job }` |
+| `GET`    | `/scans/jobs` | Recent post-processing jobs (`queued`/`running`/`done`/`skipped`/`failed`) |
+| `GET`    | `/scans/capabilities` | Installed tools: `{ ocr, blank, duplex, languages, defaultLanguages }` |
+| `POST`   | `/scans/duplex` | Interleave `{ fronts, backs }` (backs reversed) → `{ name, pages, order }`; 400 with `{ fronts, backs }` counts when they differ |
+| `GET`/`POST` | `/scans/presets` | List (`{ presets, options }`) / create scan presets |
+| `PUT`/`DELETE` | `/scans/presets/:id` | Edit a preset / delete a custom one or reset a built-in |
+| `GET`/`PUT` | `/scans/buttons` | Scanner-button mapping + generated scanbd config |
+| `GET`    | `/scans/buttons/detect` | Buttons the scanner reports via SANE (`scanimage -A`) |
+| `POST`   | `/scanner-button` | scanbd trigger; no session, needs `X-PrinterShare-Button-Token` ([scanning.md](scanning.md#physical-scanner-button)) |
 | `GET`    | `/printer/queue` | CUPS print queue + status |
 | `POST`   | `/printer/print` | Upload and print a file |
 | `GET`    | `/settings` | Read configuration (secrets redacted) |
