@@ -21,6 +21,7 @@
  */
 
 const router = require('express').Router();
+const { tailscaleUpWithKey } = require('../lib/tailscale');
 const { spawn, execFile } = require('node:child_process');
 const { readEnv, writeEnvPatch, REDACT_PLACEHOLDER } = require('../lib/env');
 const { setRuntimeAuth, setRuntimePassword } = require('../lib/auth');
@@ -47,6 +48,10 @@ const ALLOWED_SETTINGS = new Set([
   'CUPS_PUBLIC_PORT',
   'COMPOSE_PROFILES',
   'RCLONE_GDRIVE_REMOTE',
+  // Cloud Backup wizard step (read by scan-save-upload.sh).
+  'RCLONE_ENABLED',
+  'RCLONE_PROVIDER',
+  'RCLONE_BUCKET',
   'RCLONE_ONEDRIVE_REMOTE',
   'SCANS_HOST_PATH',
   'SCANS_RETENTION_DAYS',
@@ -81,6 +86,17 @@ function isValidRetentionDays(raw) {
 function validateValue(key, val) {
   if (key.endsWith('_PORT') && !isValidPort(val)) {
     throw new Error(`Invalid port for ${key}`);
+  }
+  if (key === 'RCLONE_ENABLED' && !['', '0', '1'].includes(val)) {
+    throw new Error('RCLONE_ENABLED must be 0 or 1');
+  }
+  if (key === 'RCLONE_PROVIDER' && !['', 'dropbox', 'gdrive', 'onedrive', 's3'].includes(val)) {
+    throw new Error('RCLONE_PROVIDER must be dropbox, gdrive, onedrive or s3');
+  }
+  // Remote path/bucket: plain path characters only, no "..", no leading "-".
+  if (key === 'RCLONE_BUCKET' && val &&
+      (!/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,199}$/.test(val) || val.split('/').includes('..'))) {
+    throw new Error('RCLONE_BUCKET must be a plain path like my-bucket/scans');
   }
   if (key === 'PORTAL_PASS' && val && val.length < 8) {
     throw new Error('PORTAL_PASS must be at least 8 characters');
@@ -137,7 +153,8 @@ router.get('/', (_req, res) => {
  * Body: `{ KEY: value, ... }` — key-value pairs to update.
  * Hot-applied without restart: PORTAL_AUTH, PORTAL_PASS, PORTAL_PUBLIC_SETUP,
  * PRINTERSHARE_HOST, CUPS_PUBLIC_PORT, and (native mode) TAILSCALE_AUTH_KEY,
- * which runs `tailscale up --authkey=…` in the background.
+ * which runs `tailscale up` in the background (key passed via a private
+ * temp file, see lib/tailscale.js — never on the command line).
  * @returns 200 `{ ok: true }`; 400 `{ error }` if the body is not an object,
  *          contains no allowed keys, or a value fails validation.
  */
@@ -169,10 +186,7 @@ router.patch('/', (req, res) => {
       // extract in a form the linter can verify is a string.
       for (const [k, v] of Object.entries(clean)) {
         if (k === 'TAILSCALE_AUTH_KEY' && v) {
-          const proc = spawn('tailscale', ['up', '--authkey='.concat(v), '--accept-routes'], {
-            detached: true, stdio: 'ignore',
-          });
-          proc.unref();
+          tailscaleUpWithKey(v).catch(() => { /* best-effort; status shows in Settings → Tailscale */ });
           break;
         }
       }

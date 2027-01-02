@@ -19,6 +19,7 @@
  */
 
 const router = require('express').Router();
+const { tailscaleUpWithKey } = require('../lib/tailscale');
 const { spawn, spawnSync } = require('node:child_process');
 const fs   = require('node:fs');
 const os   = require('node:os');
@@ -169,8 +170,8 @@ function isLxc() {
  * Install Tailscale from its official apt repo, enable tailscaled (with a
  * userspace-networking drop-in inside LXC / without /dev/net/tun), and — if
  * TAILSCALE_AUTH_KEY is present in the portal's .env — run `tailscale up`.
- * Note the auth key is passed on the command line (briefly visible in the
- * process list to other local users).
+ * The key is handed over in a private temp file (lib/tailscale.js), never
+ * on the command line.
  * @returns {Promise<void>}
  * @throws {Error} if any download/apt/systemctl step fails
  */
@@ -204,7 +205,7 @@ async function installTailscale() {
   // A value containing '•' is the masked placeholder the Settings UI shows,
   // not a real key — skip it.
   if (authKey && !authKey.includes('\u2022')) {
-    await runCmd('tailscale', ['up', `--authkey=${authKey}`, '--accept-routes'], 30_000).catch(() => {
+    await tailscaleUpWithKey(authKey, { timeout: 30_000 }).catch(() => {
       /* best-effort \u2014 component is still "installed" even if the initial connect fails */
     });
   }

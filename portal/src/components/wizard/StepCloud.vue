@@ -74,7 +74,7 @@
         />
       </div>
       <p class="text-xs text-amber-600 p-3 bg-amber-50 rounded-xl">
-        After setup, run <code class="font-mono">make rclone-auth</code> to authenticate rclone with your provider.
+        The next step connects rclone to your provider. Each finished scan is then copied to <code class="font-mono">&lt;bucket/path&gt;/YYYY-MM-DD/</code> (default <code class="font-mono">Scans</code>).
       </p>
     </div>
   </div>
@@ -89,7 +89,7 @@ const emit  = defineEmits<{
   (e: 'valid', v: boolean): void
 }>()
 
-const enabled  = ref(Boolean(props.config.RCLONE_REMOTE))
+const enabled  = ref(props.config.RCLONE_ENABLED === '1')
 const provider = ref(props.config.RCLONE_PROVIDER || 'dropbox')
 const bucket   = ref(props.config.RCLONE_BUCKET   || '')
 
