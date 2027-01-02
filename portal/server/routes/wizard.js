@@ -33,7 +33,8 @@ const router = require('express').Router();
 const { renderXpsHook, XPS_HOOK_PATH } = require('../lib/virtual-printers');
 const fs     = require('node:fs');
 const path   = require('node:path');
-const { spawn, execSync, spawnSync } = require('node:child_process');
+const { spawn, execSync, execFileSync, spawnSync } = require('node:child_process');
+const { writeRemote, normaliseToken } = require('../lib/rclone-config');
 const { sanitizePatch } = require('./settings');
 const { isNative, cupsCmd, scanCmd } = require('../lib/deployment');
 const quirks = require('../lib/device-quirks');
@@ -718,59 +719,57 @@ function persistExtraPackages(printPkgs) {
 const PROVIDER_TYPE = { dropbox: 'dropbox', gdrive: 'drive', onedrive: 'onedrive', s3: 's3' };
 const PROVIDER_REMOTE = { dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive', s3: 's3' };
 
-// POST /api/v1/wizard/rclone-auth — create rclone remote from pasted token or S3 credentials
-// Body: { provider: 'dropbox'|'gdrive'|'onedrive'|'s3', token?,
-//         s3Config?: { accessKeyId, secretAccessKey, region? } }
-// Returns 200 { ok: true, remote }; 400 for missing/unknown input; 500
-// { error, detail } if `rclone config create` fails or the remote is missing
-// afterwards. Credentials are passed to rclone as argv key=value pairs.
+/**
+ * POST /api/v1/wizard/rclone-auth — create the rclone remote from a pasted
+ * OAuth token (JSON from `rclone authorize`) or S3 keys.
+ * Body: `{ provider: 'dropbox'|'gdrive'|'onedrive'|'s3', token?,
+ *          s3Config?: { accessKeyId, secretAccessKey, region? } }`
+ * The remote is written straight into rclone's config file (0600, atomic;
+ * lib/rclone-config.js) — credentials never appear on a command line.
+ * @returns 200 `{ ok: true, remote }`; 400 missing/invalid input; 500 if
+ *          the config can't be written or rclone doesn't list the remote.
+ */
 router.post('/rclone-auth', (req, res) => {
   const { provider, token, s3Config } = req.body || {};
-
   if (!provider) return res.status(400).json({ error: 'provider required' });
-
   const rcloneType = PROVIDER_TYPE[provider];
   const remoteName = PROVIDER_REMOTE[provider];
   if (!rcloneType) return res.status(400).json({ error: `Unknown provider: ${provider}` });
 
-  let args;
-  if (provider === 's3') {
-    const { accessKeyId = '', secretAccessKey = '', region = 'us-east-1' } = s3Config || {};
-    if (!accessKeyId || !secretAccessKey) {
-      return res.status(400).json({ error: 'accessKeyId and secretAccessKey required for S3' });
+  let fields;
+  try {
+    if (provider === 's3') {
+      const { accessKeyId = '', secretAccessKey = '', region = 'us-east-1' } = s3Config || {};
+      if (!accessKeyId || !secretAccessKey) {
+        return res.status(400).json({ error: 'accessKeyId and secretAccessKey required for S3' });
+      }
+      if (!/^[a-z0-9-]{2,32}$/.test(String(region))) return res.status(400).json({ error: 'invalid region' });
+      fields = {
+        type: 's3', provider: 'AWS',
+        access_key_id: String(accessKeyId), secret_access_key: String(secretAccessKey), region: String(region),
+      };
+    } else {
+      if (!token) return res.status(400).json({ error: 'token required for OAuth providers' });
+      fields = { type: rcloneType, token: normaliseToken(token) };
     }
-    args = [
-      'config', 'create', remoteName, 's3',
-      'provider=AWS',
-      `access_key_id=${accessKeyId}`,
-      `secret_access_key=${secretAccessKey}`,
-      `region=${region}`,
-    ];
-  } else {
-    if (!token) return res.status(400).json({ error: 'token required for OAuth providers' });
-    args = ['config', 'create', remoteName, rcloneType, `token=${token}`];
+  } catch (err) {
+    return res.status(400).json({ error: String(err.message) });
   }
 
-  const child = spawn('rclone', args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = '';
-  child.stdout.on('data', d => { out += d.toString(); });
-  child.stderr.on('data', d => { out += d.toString(); });
-  child.on('error', err => {
-    if (!res.headersSent) res.status(500).json({ error: `Spawn error: ${err.message}` });
-  });
-  child.on('close', code => {
-    if (code !== 0) {
-      return res.status(500).json({ error: `rclone config create exited ${code}`, detail: out.trim() });
+  try {
+    writeRemote(remoteName, fields);
+  } catch (err) {
+    return res.status(String(err.message).startsWith('invalid') ? 400 : 500)
+      .json({ error: 'Could not write the rclone config', detail: String(err.message) });
+  }
+  // Verify rclone sees it (argv has no secrets). Missing rclone is non-fatal.
+  try {
+    const remotes = execFileSync('rclone', ['listremotes'], { timeout: 5000, encoding: 'utf8' });
+    if (!remotes.includes(`${remoteName}:`)) {
+      return res.status(500).json({ error: 'Remote was not picked up by rclone' });
     }
-    // Verify the remote was registered
-    try {
-      const remotes = execSync('rclone listremotes 2>&1', { timeout: 5000, encoding: 'utf8' });
-      if (!remotes.includes(`${remoteName}:`)) {
-        return res.status(500).json({ error: 'Remote was not saved to config', detail: out.trim() });
-      }
-    } catch { /* listremotes failure is non-fatal */ }
-    res.json({ ok: true, remote: remoteName });
-  });
+  } catch { /* rclone not installed here (e.g. tests) or listremotes failed */ }
+  return res.json({ ok: true, remote: remoteName });
 });
 
 
