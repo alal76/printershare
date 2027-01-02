@@ -222,16 +222,18 @@ function netmaskToPrefix(mask) {
  *   (works with every AirPrint/IPP Everywhere/Mopria client).
  *
  * `internalNetworks` are trusted infrastructure sources that are not client
- * networks — in Docker mode the portal and nginx containers reach CUPS from
- * the Docker bridge range.
+ * networks — in Docker mode, the compose network's subnet (portal/nginx reach
+ * CUPS from there). `adminHosts` are the only non-loopback sources allowed on
+ * /admin — in Docker mode the portal and nginx container addresses; natively
+ * none (loopback only).
  *
- * @param {{ allowedNetworks: string[], guestPrinting: boolean, internalNetworks?: string[] }} s
+ * @param {{ allowedNetworks: string[], guestPrinting: boolean, internalNetworks?: string[], adminHosts?: string[] }} s
  * @returns {string}
  */
-function renderCupsdConf({ allowedNetworks, guestPrinting, internalNetworks = [] }) {
+function renderCupsdConf({ allowedNetworks, guestPrinting, internalNetworks = [], adminHosts = [] }) {
   const internal = internalNetworks.map(c => `  Allow ${c}`);
   const allow = ['  Allow localhost', ...internal, ...allowedNetworks.map(c => `  Allow ${c}`)].join('\n');
-  const adminAllow = ['  Allow localhost', ...internal].join('\n');
+  const adminAllow = ['  Allow localhost', ...adminHosts.map(h => `  Allow ${h}`)].join('\n');
   const printAuth = guestPrinting
     ? '    # Guest printing enabled: anonymous printing from the allowed networks.'
     : '    # Guest printing disabled: printing requires a local account (HTTP Basic over TLS).\n    AuthType Basic\n    Require valid-user';
@@ -253,7 +255,7 @@ WebInterface Yes
 ${allow}
 </Location>
 
-# Administration: loopback (+ Docker bridge in Docker mode) only.
+# Administration: loopback (+ the portal/nginx containers in Docker mode) only.
 <Location /admin>
   AuthType Default
   Require user @SYSTEM

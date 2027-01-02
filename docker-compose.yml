@@ -39,8 +39,15 @@ x-logging: &default-logging
     max-file: "3"
 
 networks:
+  # Fixed subnet + fixed portal/nginx addresses: CUPS (host networking) allows
+  # only this subnet, and only the portal/nginx addresses on /admin; the portal
+  # trusts X-Forwarded-For only from nginx. Change PS_NETWORK_SUBNET (and the
+  # two IPs) in .env if it collides with a network you already use.
   ps-network:
     name: ps-network
+    ipam:
+      config:
+        - subnet: ${PS_NETWORK_SUBNET:-172.30.57.0/24}
 
 services:
 
@@ -53,7 +60,8 @@ services:
     container_name: ps-portal
     restart: unless-stopped
     networks:
-      - ps-network
+      ps-network:
+        ipv4_address: ${PS_PORTAL_IP:-172.30.57.10}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./.env:/config/.env
@@ -82,6 +90,10 @@ services:
       DRIVERS_DIR:         /drivers
       # Security wizard flags read live by the portal (nginx auth_request for /scan/).
       GUEST_SCANNING:      ${GUEST_SCANNING:-false}
+      # Compose network topology (see networks: above and lib/network-topology.js).
+      PS_NETWORK_SUBNET:   ${PS_NETWORK_SUBNET:-172.30.57.0/24}
+      PS_PORTAL_IP:        ${PS_PORTAL_IP:-172.30.57.10}
+      PS_NGINX_IP:         ${PS_NGINX_IP:-172.30.57.11}
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
@@ -171,6 +183,10 @@ services:
     environment:
       RCLONE_GDRIVE_REMOTE:   ${RCLONE_GDRIVE_REMOTE:-gdrive}
       RCLONE_ONEDRIVE_REMOTE: ${RCLONE_ONEDRIVE_REMOTE:-onedrive}
+      # Cloud Backup wizard step: on/off, provider, destination path.
+      RCLONE_ENABLED:         ${RCLONE_ENABLED:-}
+      RCLONE_PROVIDER:        ${RCLONE_PROVIDER:-}
+      RCLONE_BUCKET:          ${RCLONE_BUCKET:-}
       # Listen on all container interfaces: only reachable on ps-network
       # (no published port); nginx gates /scan/ with the portal login.
       SCANSERVJS_HOST:        0.0.0.0
@@ -251,7 +267,8 @@ services:
     container_name: ps-nginx
     restart: unless-stopped
     networks:
-      - ps-network
+      ps-network:
+        ipv4_address: ${PS_NGINX_IP:-172.30.57.11}
     ports:
       - "${NGINX_HTTP_PORT:-80}:80"
       - "${NGINX_HTTPS_PORT:-443}:443"

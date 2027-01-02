@@ -108,11 +108,22 @@ describe('cupsd.conf rendering', () => {
     expect(conf).toContain('Allow 192.168.1.0/24');
   });
 
-  it('admin locations are loopback (+ internal) only', () => {
-    const conf = C.renderCupsdConf({ allowedNetworks: ['192.168.1.0/24'], guestPrinting: true, internalNetworks: ['172.16.0.0/12'] });
-    const admin = conf.slice(conf.indexOf('<Location /admin>'), conf.indexOf('</Location>', conf.indexOf('<Location /admin>')));
-    expect(admin).toContain('Allow 172.16.0.0/12');
-    expect(admin).not.toContain('192.168.1.0/24');
+  it('admin locations are loopback + the listed admin hosts only', () => {
+    const conf = C.renderCupsdConf({
+      allowedNetworks: ['192.168.1.0/24'], guestPrinting: true,
+      internalNetworks: ['172.30.57.0/24'], adminHosts: ['172.30.57.10', '172.30.57.11'],
+    });
+    for (const loc of ['<Location /admin>', '<Location /admin/conf>', '<Location /admin/log>']) {
+      const admin = conf.slice(conf.indexOf(loc), conf.indexOf('</Location>', conf.indexOf(loc)));
+      expect(admin).toContain('Allow localhost');
+      expect(admin).toContain('Allow 172.30.57.10');
+      expect(admin).toContain('Allow 172.30.57.11');
+      expect(admin).not.toContain('172.30.57.0/24');
+      expect(admin).not.toContain('192.168.1.0/24');
+    }
+    const root = conf.slice(conf.indexOf('<Location />'), conf.indexOf('</Location>', conf.indexOf('<Location />')));
+    expect(root).toContain('Allow 172.30.57.0/24');
+    expect(root).toContain('Allow 192.168.1.0/24');
   });
 });
 
@@ -274,7 +285,11 @@ describe('applySecurity (docker)', () => {
     A.applySecurity(s, {}, f.ctx);
     const tee = f.commands.find(c => c.args.includes('tee'));
     expect(tee?.args).toEqual(['exec', '-i', 'ps-cups', 'tee', '/etc/cups/cupsd.conf']);
-    expect(tee?.input).toContain('Allow 172.16.0.0/12');
+    // Only the compose subnet (not the whole Docker range); /admin = portal + nginx.
+    expect(tee?.input).toContain('Allow 172.30.57.0/24');
+    expect(tee?.input).not.toContain('172.16.0.0/12');
+    const admin = tee!.input!.slice(tee!.input!.indexOf('<Location /admin>'));
+    expect(admin.slice(0, admin.indexOf('</Location>'))).toMatch(/Allow localhost\n {2}Allow 172\.30\.57\.10\n {2}Allow 172\.30\.57\.11\n/);
     const up = f.commands.find(c => c.args.includes('up'));
     expect(up?.args).toEqual(expect.arrayContaining(['--force-recreate', '--no-deps', 'cups', 'samba']));
     expect(up?.args).not.toContain('nfs');
@@ -284,5 +299,24 @@ describe('applySecurity (docker)', () => {
   it('enabling NFS adds the profile', () => {
     expect(A.withNfsProfile('docs', true)).toBe('docs,nfs');
     expect(A.withNfsProfile('', false)).toBe('');
+  });
+});
+
+describe('network topology (Docker)', () => {
+  const T = req('../../../server/lib/network-topology');
+  it('uses the compose defaults and honours valid overrides', () => {
+    expect(T.dockerTopology({})).toEqual({ subnet: '172.30.57.0/24', portalIp: '172.30.57.10', nginxIp: '172.30.57.11' });
+    expect(T.dockerTopology({ PS_NETWORK_SUBNET: '10.99.0.7/24', PS_PORTAL_IP: '10.99.0.2', PS_NGINX_IP: '10.99.0.3' }))
+      .toEqual({ subnet: '10.99.0.0/24', portalIp: '10.99.0.2', nginxIp: '10.99.0.3' });
+  });
+  it('falls back to defaults on garbage, never to "trust everything"', () => {
+    expect(T.dockerTopology({ PS_NETWORK_SUBNET: '0.0.0.0/0', PS_NGINX_IP: 'nginx; rm' }).subnet).toBe('172.30.57.0/24');
+    expect(T.trustProxyList({ TRUST_PROXY: 'true,*' })).toEqual(['loopback', '172.30.57.11']);
+    expect(T.trustProxyList({ TRUST_PROXY: 'loopback, 10.0.0.5' })).toEqual(['loopback', '10.0.0.5']);
+  });
+  it('applies the topology env to cupsd.conf', () => {
+    const infra = A.cupsInfrastructure(false, { PS_NETWORK_SUBNET: '10.99.0.0/24', PS_PORTAL_IP: '10.99.0.2', PS_NGINX_IP: '10.99.0.3' });
+    expect(infra).toEqual({ internalNetworks: ['10.99.0.0/24'], adminHosts: ['10.99.0.2', '10.99.0.3'] });
+    expect(A.cupsInfrastructure(true)).toEqual({ internalNetworks: [], adminHosts: [] });
   });
 });

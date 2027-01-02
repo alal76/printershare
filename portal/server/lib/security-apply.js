@@ -40,9 +40,7 @@ const deployment = require('./deployment');
 const { writeEnvPatch, readEnv, DOTENV_PATH } = require('./env');
 const auth = require('./auth');
 const C = require('./security-config');
-
-/** Docker bridge range the portal/nginx containers reach CUPS from. */
-const DOCKER_INTERNAL_NETWORKS = ['172.16.0.0/12'];
+const { dockerTopology } = require('./network-topology');
 
 /** Native file locations (overridable for tests). */
 const NATIVE_PATHS = {
@@ -129,6 +127,20 @@ function planSecrets(env, s, adminPassword, sambaPassword) {
 }
 
 /**
+ * Non-client sources CUPS must accept. Native: none (nginx and the portal
+ * talk to CUPS over loopback). Docker: the compose network subnet for
+ * ordinary IPP requests, and only the portal + nginx containers for /admin.
+ * @param {boolean} native
+ * @param {Record<string, string | undefined>} [env] defaults to process.env
+ * @returns {{ internalNetworks: string[], adminHosts: string[] }}
+ */
+function cupsInfrastructure(native, env = process.env) {
+  if (native) return { internalNetworks: [], adminHosts: [] };
+  const t = dockerTopology(env);
+  return { internalNetworks: [t.subnet], adminHosts: [t.portalIp, t.nginxIp] };
+}
+
+/**
  * Render everything the settings imply, without applying it. Used by the
  * review screen (POST /api/v1/security/preview) and by {@link applySecurity}.
  *
@@ -139,7 +151,7 @@ function renderAll(s, o) {
   const cupsd = C.renderCupsdConf({
     allowedNetworks:  s.allowedNetworks,
     guestPrinting:    s.guestPrinting,
-    internalNetworks: o.native ? [] : DOCKER_INTERNAL_NETWORKS,
+    ...cupsInfrastructure(o.native, o.topologyEnv),
   });
   const smbBlock = C.renderSmbBlock({
     shareName: o.sambaShare, path: o.scansPath, user: o.sambaUser,
@@ -272,7 +284,7 @@ function applySecurity(s, secrets = {}, ctx = defaultCtx()) {
 
 module.exports = {
   NATIVE_PATHS,
-  DOCKER_INTERNAL_NETWORKS,
+  cupsInfrastructure,
   applySecurity,
   renderAll,
   planSecrets,
