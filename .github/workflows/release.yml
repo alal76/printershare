@@ -13,12 +13,18 @@ permissions:
 jobs:
   # ── Multi-arch images for everything this repo builds itself ─────────────
   images:
-    name: Build & push ${{ matrix.image }} (amd64 + arm64)
+    name: Build & push ${{ matrix.image }} (multi-arch)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        image: [portal, cups, ipp-usb, scanservjs, samba, nfs]
+        image: [portal, cups, ipp-usb, scanservjs, samba, nfs, satellite]
+        include:
+          # Satellite role: built from ./portal; also 32-bit ARM for small Pis.
+          - image: satellite
+            context: portal
+            dockerfile: Dockerfile.satellite
+            platforms: linux/amd64,linux/arm64,linux/arm/v7
 
     steps:
       - name: Checkout
@@ -27,7 +33,7 @@ jobs:
       - name: Set up QEMU (arm64 emulation)
         uses: docker/setup-qemu-action@v3
         with:
-          platforms: arm64
+          platforms: arm64,arm
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -53,8 +59,9 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.image }}
-          platforms: linux/amd64,linux/arm64
+          context: ./${{ matrix.context || matrix.image }}
+          file: ./${{ matrix.context || matrix.image }}/${{ matrix.dockerfile || 'Dockerfile' }}
+          platforms: ${{ matrix.platforms || 'linux/amd64,linux/arm64' }}
           push: true
           tags:       ${{ steps.meta.outputs.tags }}
           labels:     ${{ steps.meta.outputs.labels }}
@@ -90,6 +97,7 @@ jobs:
             ghcr.io/${{ github.repository }}/scanservjs:${{ steps.version.outputs.VERSION }}
             ghcr.io/${{ github.repository }}/samba:${{ steps.version.outputs.VERSION }}
             ghcr.io/${{ github.repository }}/nfs:${{ steps.version.outputs.VERSION }}
+            ghcr.io/${{ github.repository }}/satellite:${{ steps.version.outputs.VERSION }}   # also linux/arm/v7
             ```
 
             ### Quick deploy
