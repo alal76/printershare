@@ -1,5 +1,4 @@
-# Beta test version v1.2.0
-version: "3.8"
+# Beta test version v1.3.0
 name: printershare
 
 # ═══════════════════════════════════════════════════════════════════
@@ -17,7 +16,7 @@ name: printershare
 #    nfs         NFS share                   <HOST>:/exports/scans
 #                (requires nfs/nfsd kernel modules on Docker host)
 #    docs        Paperless-ngx DMS            http://<HOST>/docs/
-#    remote      Tailscale VPN + Cloudflare tunnel
+#    remote      Tailscale VPN (private remote access, no open ports)
 #
 #  Quick start:
 #    make wizard    # browser-based setup wizard
@@ -25,6 +24,12 @@ name: printershare
 #
 #  Enable optional services:
 #    COMPOSE_PROFILES=docs,remote make start
+#
+#  Images: portal, cups, ipp-usb and scanservjs are published multi-arch
+#  (amd64 + arm64) to ghcr.io by the release workflow and pulled by
+#  default; `docker compose build` rebuilds them locally instead (needed
+#  when CUPS_EXTRA_PACKAGES is set). Third-party images are pinned to exact
+#  versions — bump them deliberately.
 # ═══════════════════════════════════════════════════════════════════
 
 x-logging: &default-logging
@@ -42,6 +47,7 @@ services:
   # ── Portal ─────────────────────────────────────────────────────
   # Single-page Vue 3 app + Express API — unified web entry point
   portal:
+    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/portal:${PRINTERSHARE_VERSION:-1.3.0}
     build:
       context: ./portal
     container_name: ps-portal
@@ -55,6 +61,8 @@ services:
       - ${SCANS_HOST_PATH:-/srv/printershare/scans}:/scans:ro
       - portal-data:/app/data
       - rclone-config:/root/.config/rclone
+      # Optional vendor driver files: <DRIVERS_HOST_PATH>/<queue>/<os>/<file>
+      - ${DRIVERS_HOST_PATH:-/srv/printershare/drivers}:/drivers:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -69,6 +77,9 @@ services:
       SCANS_PATH:          /scans
       PORTAL_AUTH:         ${PORTAL_AUTH:-false}
       PORTAL_SECRET:       ${PORTAL_SECRET:-changeme-portal-secret}
+      PORTAL_PUBLIC_SETUP: ${PORTAL_PUBLIC_SETUP:-false}
+      PRINTERSHARE_HOST:   ${PRINTERSHARE_HOST:-}
+      DRIVERS_DIR:         /drivers
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
@@ -82,6 +93,7 @@ services:
   # ── CUPS ───────────────────────────────────────────────────────
   # network_mode: host so Avahi/mDNS Bonjour reaches the LAN
   cups:
+    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/cups:${PRINTERSHARE_VERSION:-1.3.0}
     build:
       context: ./cups
       args:
@@ -115,9 +127,9 @@ services:
   # IPP-over-USB proxy: makes USB printers/scanners speak IPP/eSCL
   # Enables AirPrint, Mopria, and AirScan/eSCL natively on clients
   ipp-usb:
+    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/ipp-usb:${PRINTERSHARE_VERSION:-1.3.0}
     build:
       context: ./ipp-usb
-    image: printershare-ipp-usb:latest
     container_name: ps-ipp-usb
     restart: unless-stopped
     network_mode: host
@@ -132,6 +144,7 @@ services:
   # ── Scanservjs ─────────────────────────────────────────────────
   # SANE-based scanner backend; portal wraps its API + WebSocket
   scanservjs:
+    image: ${PRINTERSHARE_REGISTRY:-ghcr.io/alal76/printershare}/scanservjs:${PRINTERSHARE_VERSION:-1.3.0}
     build:
       context: ./scanservjs
     container_name: ps-scanservjs
@@ -159,20 +172,22 @@ services:
 
   # ── Samba ──────────────────────────────────────────────────────
   # Windows: \\<HOST>\Scans   macOS: smb://<HOST>/Scans
+  # dockurr/samba (maintained, multi-arch) replaces dperson/samba, which
+  # has had no release since 2021. One read-write share, one user.
   samba:
-    image: dperson/samba:latest
+    image: dockurr/samba:4.25.4
     container_name: ps-samba
     restart: unless-stopped
     network_mode: host
     volumes:
-      - ${SCANS_HOST_PATH:-/srv/printershare/scans}:/scans
+      - ${SCANS_HOST_PATH:-/srv/printershare/scans}:/shared
     environment:
-      USERID:  "1000"
-      GROUPID: "1000"
-    command: >-
-      -s "Scans;/scans;yes;no;yes;all;;;Scanned documents"
-      -u "${SAMBA_USER:-scanner};${SAMBA_PASS:-changeme}"
-      -p
+      NAME: ${SAMBA_SHARE:-Scans}
+      USER: ${SAMBA_USER:-scanner}
+      PASS: ${SAMBA_PASS:-changeme}
+      UID:  "1000"
+      GID:  "1000"
+      RW:   "true"
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
@@ -186,9 +201,11 @@ services:
   #   sudo modprobe nfs nfsd
   # Then enable the service via:  COMPOSE_PROFILES=nfs docker compose up -d
   # SMB (samba) is enabled by default and covers Linux/macOS/Windows clients.
+  # obeoneorg/nfs-server is a multi-arch, drop-in fork of the abandoned
+  # erichough/nfs-server (same /etc/exports + volume layout).
   nfs:
     profiles: ["nfs"]
-    image: erichough/nfs-server:latest
+    image: obeoneorg/nfs-server:2.2.3
     container_name: ps-nfs
     restart: unless-stopped
     privileged: true
@@ -210,7 +227,7 @@ services:
   #   /docs/    → paperless-ngx (profile: docs)
   #   /cups/    → CUPS admin
   nginx:
-    image: nginx:alpine
+    image: nginx:1.30.9-alpine
     container_name: ps-nginx
     restart: unless-stopped
     networks:
@@ -233,7 +250,7 @@ services:
   # ── Paperless-ngx (profile: docs) ─────────────────────────────
   # OCR document management system; scans auto-consumed from /scans
   paperless:
-    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
     container_name: ps-paperless
     restart: unless-stopped
     profiles:
@@ -269,7 +286,7 @@ services:
     logging: *default-logging
 
   paperless-db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: ps-paperless-db
     restart: unless-stopped
     profiles:
@@ -287,7 +304,7 @@ services:
     logging: *default-logging
 
   paperless-redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: ps-paperless-redis
     restart: unless-stopped
     profiles:
@@ -301,9 +318,11 @@ services:
     logging: *default-logging
 
   # ── Tailscale VPN (profile: remote) ───────────────────────────
-  # Allows printing/scanning from anywhere via WireGuard mesh VPN
+  # Allows printing/scanning from anywhere via WireGuard mesh VPN.
+  # This is the recommended remote-access path: nothing is exposed to
+  # the public internet.
   tailscale:
-    image: tailscale/tailscale:latest
+    image: tailscale/tailscale:v1.106.6
     container_name: ps-tailscale
     restart: unless-stopped
     profiles:
@@ -320,23 +339,6 @@ services:
       TS_HOSTNAME:   printershare
       TS_EXTRA_ARGS: --advertise-tags=tag:printershare
       TS_STATE_DIR:  /var/lib/tailscale
-    logging: *default-logging
-
-  # ── Cloudflare Tunnel (profile: remote) ───────────────────────
-  # Exposes the portal web UI over HTTPS without port forwarding
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    container_name: ps-cloudflared
-    restart: unless-stopped
-    profiles:
-      - remote
-    networks:
-      - ps-network
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
-    security_opt:
-      - no-new-privileges:true
     logging: *default-logging
 
 volumes:

@@ -21,7 +21,7 @@ help: ## Show this help
 	@echo ""
 	@echo "  Optional service profiles:"
 	@echo "    docs    — Paperless-ngx document library"
-	@echo "    remote  — Tailscale VPN + Cloudflare Tunnel"
+	@echo "    remote  — Tailscale VPN (private remote access)"
 	@echo "  Usage: COMPOSE_PROFILES=docs,remote make start"
 	@echo ""
 
@@ -50,8 +50,9 @@ wizard: ## Open browser-based setup wizard
 build: ## Build all custom Docker images
 	docker compose build
 
-pull: ## Pull latest upstream images
-	docker compose pull samba nfs nginx
+pull: ## Pull the pinned images (PrinterShare images from ghcr.io + third-party)
+	docker compose pull --ignore-buildable
+	COMPOSE_PROFILES=nfs,docs,remote docker compose pull --ignore-buildable
 
 start: ## Start all containers (default profile)
 	docker compose up -d
@@ -67,7 +68,7 @@ start-docs: ## Start with Paperless-ngx document library
 	COMPOSE_PROFILES=docs docker compose up -d
 	@echo "  Docs       : http://$(SERVER_IP)/docs/"
 
-start-remote: ## Start with Tailscale + Cloudflare remote access
+start-remote: ## Start with Tailscale remote access
 	COMPOSE_PROFILES=remote docker compose up -d
 
 start-all: ## Start all services (all profiles)

@@ -54,7 +54,6 @@ const SERVICE_MAP = {
   portal:      { container: 'ps-portal',      unit: 'printershare-portal.service',   compose: 'portal' },
   paperless:   { container: 'ps-paperless',   /* no native unit */                   compose: 'paperless' },
   tailscale:   { container: 'ps-tailscale',   unit: 'tailscaled.service',            compose: 'tailscale' },
-  cloudflared: { container: 'ps-cloudflared', unit: 'cloudflared.service',           compose: 'cloudflared' },
 };
 
 function isNative() { return MODE === 'native'; }

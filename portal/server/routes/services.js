@@ -16,10 +16,6 @@ const COMPONENT_DEFS = {
     label: 'Tailscale VPN',
     description: 'Secure remote access from anywhere via Tailscale mesh VPN',
   },
-  cloudflared: {
-    label: 'Cloudflare Tunnel',
-    description: 'Expose your portal via HTTPS without port forwarding',
-  },
   rclone: {
     label: 'Rclone (Cloud Backup)',
     description: 'Sync scan files to Google Drive or OneDrive',
@@ -27,7 +23,7 @@ const COMPONENT_DEFS = {
 };
 
 function detectComponent(name) {
-  const bins = { tailscale: 'tailscale', cloudflared: 'cloudflared', rclone: 'rclone' };
+  const bins = { tailscale: 'tailscale', rclone: 'rclone' };
   const bin = bins[name];
   if (!bin) return false;
   const r = spawnSync('which', [bin], { encoding: 'utf8', timeout: 3_000 });
@@ -108,7 +104,6 @@ function getOsRelease() {
 function installComponent(name) {
   switch (name) {
     case 'tailscale':   return installTailscale();
-    case 'cloudflared': return installCloudflared();
     case 'rclone':      return installRclone();
     default: return Promise.reject(new Error(`No installer for ${name}`));
   }
@@ -158,13 +153,6 @@ async function installTailscale() {
 function archSuffix() {
   if (os.arch() === 'arm64') return 'arm64';
   return 'amd64';
-}
-
-async function installCloudflared() {
-  const arch = archSuffix();
-  const url  = `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${arch}`;
-  await runCmd('curl', ['-fsSL', url, '-o', '/usr/local/bin/cloudflared'], 60_000);
-  await runCmd('chmod', ['+x', '/usr/local/bin/cloudflared'], 3_000);
 }
 
 async function installRclone() {

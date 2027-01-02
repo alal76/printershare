@@ -56,7 +56,7 @@ watch(buildLogs, async () => {
   }
 }, { deep: true })
 
-const REDACT = new Set(['SAMBA_PASS', 'PORTAL_SECRET', 'TAILSCALE_AUTH_KEY', 'CLOUDFLARE_TUNNEL_TOKEN'])
+const REDACT = new Set(['SAMBA_PASS', 'PORTAL_SECRET', 'TAILSCALE_AUTH_KEY'])
 
 const displayConfig = computed(() => {
   const out: Record<string, string> = {}

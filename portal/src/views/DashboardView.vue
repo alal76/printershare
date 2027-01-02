@@ -721,7 +721,6 @@ const SERVICE_CAPABILITIES: Record<string, string> = {
   nginx: 'Web UI',
   paperless: 'Cloud Docs',
   tailscale: 'Remote Access',
-  cloudflared: 'Cloud Tunnel',
 }
 
 // Compute enabled capabilities summary (for main box)
@@ -811,7 +810,6 @@ const SERVICE_ICONS: Record<string, Component> = {
   nginx:      WifiIcon,
   paperless:  FileTextIcon,
   tailscale:  ShieldIcon,
-  cloudflared: ShieldIcon,
 }
 
 function serviceIcon(name: string): Component {

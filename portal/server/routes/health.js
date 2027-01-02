@@ -159,10 +159,6 @@ router.get('/', async (_req, res) => {
       const ts = tailscaleStatus();
       return { status: ts.connected ? 'ok' : 'offline', latency_ms: 0, ip: ts.ip };
     })(),
-    cloudflare: serviceStatus(
-      native ? serviceConfigured('cloudflared') : (remoteEnabled && serviceConfigured('cloudflared')),
-      serviceRunning('cloudflared')
-    ),
   };
 
   const hasError = Object.values(services).some(s => s.status === 'error');

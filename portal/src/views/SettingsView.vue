@@ -237,7 +237,7 @@
       <!-- ── Remote Access (advanced) ───────────────────────────────────── -->
       <SettingsSection
         title="Remote Access (Advanced)"
-        description="Reusable Tailscale auth key (for unattended/scripted setup) and Cloudflare Tunnel."
+        description="Reusable Tailscale auth key (for unattended/scripted setup)."
         icon="globe"
         :fields="remoteFields"
         :patch="patch"
@@ -510,7 +510,6 @@ const cloudFields: Field[] = [
 
 const remoteFields: Field[] = [
   { key: 'TAILSCALE_AUTH_KEY',      label: 'Tailscale Auth Key',      secret: true, hint: 'Optional alternative to "Connect via Browser" above — useful for unattended re-provisioning.' },
-  { key: 'CLOUDFLARE_TUNNEL_TOKEN', label: 'Cloudflare Tunnel Token', secret: true },
 ]
 
 const services = ['cups', 'ipp-usb', 'scanservjs', 'samba', 'nginx']
