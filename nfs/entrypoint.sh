@@ -38,7 +38,10 @@ for n in "${nets[@]}"; do
     n="${n//[[:space:]]/}"
     [[ -z "$n" ]] && continue
     [[ "$n" =~ ^[0-9A-Fa-f:.]+/[0-9]{1,3}$ ]] || die "invalid network in ALLOWED_NETWORKS: $n"
-    clients+=" ${n}(${mode},sync,no_subtree_check,root_squash,insecure,fsid=1)"
+    # fsid=0 makes the export itself the NFSv4 root: the container's "/" is
+    # overlayfs, which cannot be exported, so a pseudo-root built through it
+    # fails (ENOENT). v4 clients mount <server>:/, v3 clients <server>:/exports/scans.
+    clients+=" ${n}(${mode},sync,no_subtree_check,root_squash,insecure,fsid=0)"
 done
 [[ -n "$clients" ]] || die "ALLOWED_NETWORKS is empty — refusing to export to everyone (run the portal Security wizard)"
 

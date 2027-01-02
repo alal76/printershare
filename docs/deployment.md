@@ -33,8 +33,9 @@ on a pinned Alpine release with Alpine's `samba` / `nfs-utils` packages:
   refuses to start without a password unless guest access is on.
 - **NFS** (compose profile `nfs`, privileged) exports `/exports/scans` to
   `ALLOWED_NETWORKS` only, read-only unless `NFS_READONLY=false`, with `root_squash`.
-  It refuses to start without an allow-list. NFSv4 needs only TCP 2049; rpcbind (111)
-  and mountd (20048) are pinned for v3 clients. The host needs the `nfsd` kernel
+  It refuses to start without an allow-list. The export is the NFSv4 root, so v4 clients
+  mount `<server>:/` (only TCP 2049 needed) and v3 clients mount `<server>:/exports/scans`
+  (rpcbind 111 and mountd 20048 are pinned for them). The host needs the `nfsd` kernel
   module (`modprobe nfsd`).
 - Both images have Docker `HEALTHCHECK`s (`smbclient -L`, and `rpcinfo` + `exportfs -v`),
   and CI starts each container and runs a mount smoke test (the `share-smoke` job).

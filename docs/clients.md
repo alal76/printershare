@@ -42,7 +42,9 @@ lpoptions -d <queue>
 
 NFS share (Docker `nfs` profile or native install):
 ```bash
-sudo mount -t nfs <server-ip>:/exports/scans /mnt/scans
+sudo mount -t nfs -o vers=4 <server-ip>:/ /mnt/scans              # Docker install, NFSv4
+sudo mount -t nfs -o vers=3 <server-ip>:/exports/scans /mnt/scans  # Docker install, NFSv3
+# Native install: <server-ip>:/srv/printershare/scans (your SCANS_PATH)
 ```
 
 ## Scanning

@@ -75,11 +75,13 @@ do_nfs() {
     require_root
     apt-get install -y --no-install-recommends nfs-common
     mkdir -p "$NFS_MOUNT"
-    mount -t nfs "${SERVER_IP}:/exports/scans" "$NFS_MOUNT" -o "rw,soft,intr"
+    # vers=3: the Docker NFS export is the v4 root (<server>:/), so the
+    # /exports/scans path is a v3 path.
+    mount -t nfs "${SERVER_IP}:/exports/scans" "$NFS_MOUNT" -o "vers=3,rw,soft,intr"
     echo "==> NFS mounted at ${NFS_MOUNT}"
     read -rp "Add to /etc/fstab? [y/N]: " F
     [[ "$F" =~ ^[Yy]$ ]] && \
-        echo "${SERVER_IP}:/exports/scans ${NFS_MOUNT} nfs rw,soft,intr,_netdev 0 0" >> /etc/fstab && \
+        echo "${SERVER_IP}:/exports/scans ${NFS_MOUNT} nfs vers=3,rw,soft,intr,_netdev 0 0" >> /etc/fstab && \
         echo "==> Added to /etc/fstab"
 }
 

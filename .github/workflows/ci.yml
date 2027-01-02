@@ -164,7 +164,7 @@ jobs:
           docker inspect -f '{{.State.Health.Status}}' nfs | grep -q healthy
           docker exec nfs exportfs -v | grep -Eq '[(,]ro[,)]'
           docker exec nfs exportfs -v | grep -q 'root_squash'
-          sudo mkdir -p /mnt/ps && sudo mount -t nfs -o vers=4 127.0.0.1:/exports/scans /mnt/ps
+          sudo mkdir -p /mnt/ps && sudo mount -t nfs -o vers=4 127.0.0.1:/ /mnt/ps
           ls /mnt/ps | grep -q ci.txt
           if sudo touch /mnt/ps/should-fail 2>/dev/null; then echo "ro export is writable"; exit 1; fi
           sudo umount /mnt/ps

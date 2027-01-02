@@ -255,7 +255,7 @@ They can be accessed from any device on the network:
 |---|---|
 | Portal download | `http://${HOST_IP}/` → Scan → file list |
 | Samba (Windows/macOS) | `\\${HOST_IP}\scans` or `smb://${HOST_IP}/scans` (user `scanner` + `SAMBA_PASS`, unless Samba guest is on) |
-| NFS (Linux/macOS) | `${HOST_IP}:/exports/scans` (only if NFS was enabled in the Security step; read-only by default) |
+| NFS (Linux/macOS) | Docker: `${HOST_IP}:/` (NFSv4) or `${HOST_IP}:/exports/scans` (NFSv3); native: `${HOST_IP}:<SCANS_PATH>`. Only if NFS was enabled in the Security step; read-only by default |
 
 With **guest printing** off (the default), clients print with the print user
 (`printer` + the password shown once by the Security step). iPhone/iPad and Mac ask
