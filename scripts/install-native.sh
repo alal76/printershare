@@ -7,6 +7,45 @@
 #           Samba, NFS server, Nginx
 #
 # Usage: sudo bash scripts/install-native.sh
+#   Run from a checkout of the repo: every config file it installs is taken
+#   from paths relative to this script ($(dirname "$0")/..).
+#
+# Environment overrides (all optional; random values are generated otherwise):
+#   SAMBA_USER=scanner              Samba account for the [Scans] share
+#   SAMBA_PASS=<secret>             its password (openssl rand -hex 12)
+#   PORTAL_PASS=<secret>            initial portal admin password
+#   PORTAL_SECRET=<secret>          portal session secret (rand -hex 32)
+#   PORTAL_ENV=/etc/printershare/portal.env   where portal settings are kept
+#
+# What it installs / changes (root required):
+#   - apt packages: CUPS + drivers (gutenprint, hplip, foomatic), avahi,
+#     SANE + ImageMagick (PDF policy fixed via fix-imagemagick-policy.sh),
+#     Samba, nfs-kernel-server, Nginx, Node.js (NodeSource, if node < 18)
+#   - scanservjs cloned into /opt/scanservjs + scanservjs.service (port 8080)
+#   - rclone binary in /usr/local/bin and scan-save-upload.sh hook
+#   - scans dir /srv/printershare/scans (mode 777), drivers dir
+#     /var/lib/printershare/drivers, backups in /var/backups/printershare
+#   - systemd timers: printershare-hotplug, -scan-purge, -backup, -doctor
+#   - logrotate + journald retention drop-ins
+#   - /etc/cups/cupsd.conf (overwritten from cups/cupsd.conf) and a
+#     cups.service.d drop-in ordering CUPS after avahi
+#   - saned: appends 0.0.0.0/0 to /etc/sane.d/saned.conf (any client)
+#   - Samba user + a [Scans] share appended to /etc/samba/smb.conf
+#   - NFS server enabled with NO exports (the portal's Security step adds a
+#     restricted export later)
+#   - Nginx site "printershare" (replaces the default site)
+#   - ufw rules for 80, 631, 445, 139, 2049, 111 (only if ufw exists)
+#   - /etc/printershare/portal.env defaults (PORTAL_AUTH/USER/PASS/SECRET,
+#     SCANS_RETENTION_DAYS, LOG_LEVEL)
+#
+# Idempotency: mostly safe to re-run — package installs, `install`, timers
+# and portal.env keys (only added when missing) converge. Exceptions: the
+# [Scans] block is appended to smb.conf again on every run, cupsd.conf and
+# the Nginx site are overwritten, and the Samba password is reset to a new
+# random value unless SAMBA_PASS is given.
+#
+# NOTE: this script does not install or start the portal (Node/Express app)
+# itself; it only prepares portal.env for it.
 # ═══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 [[ $EUID -ne 0 ]] && { echo "Run as root: sudo bash $0"; exit 1; }
@@ -221,11 +260,11 @@ SMBCONF
 systemctl enable --now smbd nmbd && systemctl restart smbd nmbd
 
 # ── NFS ───────────────────────────────────────────────────────────────────
-info "Configuring NFS..."
-grep -q "${SCANS_DIR}" /etc/exports 2>/dev/null || \
-    echo "${SCANS_DIR} *(rw,sync,no_subtree_check,no_root_squash,insecure)" >> /etc/exports
-exportfs -rav
-systemctl enable --now nfs-kernel-server && systemctl restart nfs-kernel-server
+# Default deny: the NFS server is installed but nothing is exported until
+# NFS is explicitly enabled in the portal's Security wizard (which writes a
+# managed, network-restricted, read-only-by-default block to /etc/exports).
+info "Configuring NFS (no exports until enabled in the Security wizard)..."
+systemctl enable --now nfs-kernel-server || true
 
 # ── Nginx ─────────────────────────────────────────────────────────────────
 info "Configuring Nginx..."

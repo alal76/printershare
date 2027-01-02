@@ -13,8 +13,44 @@
 #    * Nginx (front door)   systemd  nginx.service          :80
 #    * Samba                systemd  smbd / nmbd            :445
 #    * NFS (optional)       systemd  nfs-kernel-server      :2049
+#    * AirSane (eSCL)       systemd  airsane.service        :8090
+#    * Tailscale (optional) systemd  tailscaled
 #
-#  Idempotent — safe to re-run after a `git pull`.
+#  Usage (as root inside the CT; printershare.sh does this via `pct exec`):
+#    REPO_URL=... REPO_BRANCH=main bash /opt/printershare/scripts/proxmox/install.sh
+#
+#  Environment overrides:
+#    REPO_URL / REPO_BRANCH / REPO_DIR   source repo (default upstream, main,
+#                                        /opt/printershare)
+#    SCANS_DIR=/srv/printershare/scans   scan output dir (Samba/NFS share)
+#    NODE_MAJOR=20                       NodeSource major (only if node < 18)
+#    RCLONE_VERSION=v1.67.0
+#    SAMBA_USER=scanner / SAMBA_PASS     Samba account (password random
+#                                        unless given)
+#    PORTAL_PORT=3000 SCANSERVJS_PORT=8080 AIRSANE_PORT=8090
+#    INSTALL_TAILSCALE=1                 install Tailscale; also implied by
+#    TAILSCALE_AUTH_KEY=<key>            a key in the env or portal.env
+#                                        (then `tailscale up` is run)
+#
+#  What it changes, beyond installing packages:
+#    - REPO_DIR is `git reset --hard` to origin/REPO_BRANCH (local edits lost)
+#    - blacklists the usblp kernel module; generates en_US.UTF-8 if missing
+#    - /etc/cups/cupsd.conf overwritten; cups-after-avahi ordering drop-in
+#    - vendor apt repos from device-quirks.json for attached USB devices,
+#      plus quirk packages / SANE blacklist via apply-device-quirks.sh
+#    - auto-creates a CUPS queue for the first USB printer found
+#    - systemd timers: printershare-hotplug, -doctor, -scan-purge, -backup
+#    - builds the portal (npm ci + build) and writes
+#      printershare-portal.service, airsane.service and the Nginx site
+#      (the Nginx config here replaces nginx/nginx.conf for native installs)
+#    - /etc/printershare/portal.env: PORTAL_AUTH/USER/PASS/SECRET,
+#      SCANS_RETENTION_DAYS, LOG_LEVEL (each written only if absent)
+#    - eSCL (AirSane) and NFS start default-deny; the portal's Security step
+#      opens them up to the allowed networks later
+#
+#  Idempotent — safe to re-run after a `git pull` (the portal is rebuilt and
+#  services restarted). Caveat: the Samba password is reset to a new random
+#  value on every run unless SAMBA_PASS is set.
 # ============================================================================
 set -euo pipefail
 
@@ -29,8 +65,10 @@ SCANSERVJS_DIR="/opt/scanservjs"
 NODE_MAJOR="${NODE_MAJOR:-20}"
 RCLONE_VERSION="${RCLONE_VERSION:-v1.67.0}"
 SAMBA_USER="${SAMBA_USER:-scanner}"
-# Generate a secure random Samba password on first run unless caller pre-sets one.
+# Generate a secure random Samba password unless caller pre-sets one. This
+# happens on EVERY run (smbpasswd below resets it), not only the first.
 SAMBA_PASS="${SAMBA_PASS:-$(openssl rand -hex 12)}"
+# Internal service ports (nginx on :80 proxies to these on 127.0.0.1).
 PORTAL_PORT="${PORTAL_PORT:-3000}"
 SCANSERVJS_PORT="${SCANSERVJS_PORT:-8080}"
 AIRSANE_PORT="${AIRSANE_PORT:-8090}"
@@ -222,6 +260,8 @@ fi
 # scan.sane_blacklist entries to /etc/sane.d/dll.conf, and prints the union
 # of apt packages those devices need. Adding a new device fix is a JSON
 # edit — no shell changes required.
+# (The step itself runs further down, after log rotation — see "Applying
+# device quirks".)
 # ── USB hotplug driver detection ────────────────────────────────────────
 # Polls (every 20s) for USB device-set changes and re-runs the quirks
 # catalogue against them, so a printer/scanner swapped in after this
@@ -323,7 +363,8 @@ if [[ -n "$QUIRK_PKGS" ]]; then
     "$REPO_DIR/scripts/apply-device-quirks.sh" >/dev/null || true
 fi
 
-# saned (network scanner) — bind on all interfaces; nginx fronts it.
+# saned (network scanner, port 6566) — allow clients from any address.
+# Note: nginx does NOT front saned; this is raw SANE-net access.
 grep -q '^0\.0\.0\.0/0' /etc/sane.d/saned.conf 2>/dev/null || \
     echo '0.0.0.0/0' >>/etc/sane.d/saned.conf
 
@@ -465,6 +506,14 @@ if [[ ! -x /usr/local/bin/airsaned ]] || [[ "$AIRSANE_DIR/.git/HEAD" -nt /usr/lo
     install -m 755 "$AIRSANE_DIR/build/airsaned" /usr/local/bin/airsaned
 fi
 
+# Default deny for eSCL/AirScan (no authentication in the protocol): only
+# loopback until guest scanning is enabled in the portal Security wizard,
+# which rewrites this file with the allowed client networks.
+mkdir -p /etc/airsane
+if [[ ! -s /etc/airsane/access.conf ]]; then
+    printf '%s\n' '# Managed by the PrinterShare Security wizard.' 'allow 127.0.0.1' 'allow ::1' >/etc/airsane/access.conf
+fi
+
 cat >/etc/systemd/system/airsane.service <<UNIT
 [Unit]
 Description=AirSane — eSCL / AirScan bridge for SANE
@@ -572,8 +621,23 @@ server {
         proxy_set_header   X-Forwarded-Proto \$scheme;
     }
 
-    # Scanservjs UI + WebSocket (kept reachable for power users)
+    # Login gate for /scan/ and /escl/: the portal answers 204 (valid
+    # session, or guest scanning enabled in the Security wizard) or 401.
+    location = /_ps_auth_scan {
+        internal;
+        proxy_pass               http://127.0.0.1:$PORTAL_PORT/api/v1/auth/verify?scope=scan;
+        proxy_pass_request_body  off;
+        proxy_set_header         Content-Length "";
+        proxy_set_header         Cookie \$http_cookie;
+    }
+    location @ps_login {
+        return 302 /login?next=\$request_uri;
+    }
+
+    # Scanservjs UI + WebSocket (login-gated, see above)
     location /scan/ {
+        auth_request       /_ps_auth_scan;
+        error_page 401 = @ps_login;
         rewrite            ^/scan/(.*)\$ /\$1 break;
         proxy_pass         http://127.0.0.1:$SCANSERVJS_PORT;
         proxy_http_version 1.1;
@@ -593,6 +657,8 @@ server {
     # AirSane web UI + eSCL endpoints (proxied for portal access; native
     # Bonjour discovery on port $AIRSANE_PORT remains the primary path).
     location /escl/ {
+        auth_request       /_ps_auth_scan;
+        error_page 401 = @ps_login;
         proxy_pass         http://127.0.0.1:$AIRSANE_PORT/;
         proxy_http_version 1.1;
         proxy_set_header   Host              \$host;
@@ -629,9 +695,9 @@ systemctl restart smbd nmbd
 
 # ── NFS (best-effort — fails silently in unprivileged LXCs) ─────────────────
 if grep -q 'kernel_nfsd' /proc/filesystems 2>/dev/null || modprobe nfsd 2>/dev/null; then
-    grep -q "$SCANS_DIR" /etc/exports 2>/dev/null || \
-        echo "$SCANS_DIR *(rw,sync,no_subtree_check,no_root_squash,insecure)" >>/etc/exports
-    exportfs -rav || true
+    # Default deny: nothing is exported until NFS is enabled in the portal
+    # Security wizard (managed block in /etc/exports, restricted to the
+    # allowed networks, read-only by default).
     systemctl enable --now nfs-kernel-server || warn "nfs-kernel-server failed (likely unprivileged LXC)"
 else
     warn "NFS kernel module unavailable — skipping NFS export"

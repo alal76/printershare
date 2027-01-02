@@ -58,6 +58,7 @@ const SERVICE_MAP = {
   portal:      { container: 'ps-portal',      unit: 'printershare-portal.service',   compose: 'portal' },
   paperless:   { container: 'ps-paperless',   /* no native unit */                   compose: 'paperless' },
   tailscale:   { container: 'ps-tailscale',   unit: 'tailscaled.service',            compose: 'tailscale' },
+  airsane:     { /* native only: eSCL bridge */   unit: 'airsane.service' },
 };
 
 /** @returns {boolean} true when services run as systemd units on this host. */

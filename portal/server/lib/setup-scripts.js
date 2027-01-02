@@ -43,17 +43,17 @@ const WINDOWS_DRIVERS = {
   postscript: 'Microsoft PS Class Driver',
 };
 
-/** @param {unknown} name */
+/** @param {unknown} name @returns {boolean} true if a safe CUPS queue name (SAFE_QUEUE) */
 function isValidQueueName(name) {
   return typeof name === 'string' && SAFE_QUEUE.test(name);
 }
 
-/** @param {unknown} os */
+/** @param {unknown} os @returns {boolean} true if one of DRIVER_OSES */
 function isValidDriverOs(os) {
   return typeof os === 'string' && DRIVER_OSES.includes(os);
 }
 
-/** @param {unknown} file */
+/** @param {unknown} file @returns {boolean} true if a safe driver file name (no '..') */
 function isValidDriverFile(file) {
   return typeof file === 'string' && SAFE_DRIVER_FILE.test(file) && !file.includes('..');
 }
@@ -147,6 +147,10 @@ function batSafe(value) {
  * Build all the URLs a client needs for one queue.
  *
  * @param {{ hostname: string, cupsPort: number, queue: string, portalBase: string }} opts
+ * @returns {{ ipp: string, http: string, ppd: string, installSh: string,
+ *            installPs1: string, installBat: string, ppdDownload: string }}
+ *          direct CUPS URLs (ipp/http/ppd) plus portal download URLs
+ * @throws {Error} on an invalid queue, host or port
  */
 function buildPrinterUrls({ hostname, cupsPort, queue, portalBase }) {
   if (!isValidQueueName(queue)) throw new Error('invalid queue name');
@@ -167,9 +171,12 @@ function buildPrinterUrls({ hostname, cupsPort, queue, portalBase }) {
 }
 
 /**
- * Validate the portal base URL the generated scripts point back to.
+ * Build the portal base URL the generated scripts point back to. Does not
+ * validate by itself — `host` must already come from parseHost(); any
+ * `proto` other than "https" becomes "http".
  * @param {string} proto
  * @param {{ hostname: string, port: number | null }} host
+ * @returns {string} e.g. `http://printershare.local:8080`
  */
 function buildPortalBase(proto, host) {
   const scheme = proto === 'https' ? 'https' : 'http';

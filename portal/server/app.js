@@ -11,16 +11,24 @@
  * Route layout
  * ────────────
  *  GET  /health                → quick Docker HEALTHCHECK stub
- *  *    /api/v1/health         → full service-health probe
+ *  *    /api/v1/health         → full service-health probe (no auth)
+ *  *    /api/v1/auth           → login / logout / session / nginx verify
  *  *    /api/v1/system         → system info + USB device list
  *  *    /api/v1/wizard         → setup wizard state & build SSE
  *  *    /api/v1/scans          → scan file listing / download / delete
  *  *    /api/v1/printer        → CUPS print queue & print-job submission
  *  *    /api/v1/settings       → .env read / patch
- *  *    /api/v1/logs/:service  → docker log SSE stream
+ *  *    /api/v1/logs/:service  → log SSE stream (docker logs / journalctl)
  *  *    /api/v1/services/:name → service restart
+ *  *    /api/v1/devices        → USB devices, CUPS queues, scanner defaults
+ *  *    /api/v1/jobs           → print job listing / control
  *  GET  /api/v1/setup          → drivers & setup downloads (optionally public)
+ *  *    /api/v1/security       → Security wizard: posture, preview, apply
  *  GET  /*                     → Vue SPA fallback (index.html)
+ *
+ * Every /api/ route requires a valid session cookie when auth is enabled
+ * (see requireApiAuth below), except health, the public auth endpoints and
+ * — when PORTAL_PUBLIC_SETUP is on — read-only /api/v1/setup requests.
  */
 
 const express = require('express');
@@ -48,6 +56,8 @@ app.disable('x-powered-by');
  * Opt-in guest access (PORTAL_PUBLIC_SETUP=true): read-only GETs to the
  * drivers & setup endpoints skip the session check so LAN guests can fetch
  * installers without an account. Nothing else is opened up.
+ * @param {import('express').Request} req
+ * @returns {boolean} true if this is a guest-eligible setup request
  */
 function isPublicSetupRequest(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
@@ -55,6 +65,15 @@ function isPublicSetupRequest(req) {
   return isPublicSetupEnabled();
 }
 
+/**
+ * Global API auth gate (Express middleware). Non-/api/ paths (SPA assets)
+ * always pass. Allow-listed: /api/v1/health[/*], /api/v1/auth/{login,me,
+ * config,verify} and guest setup GETs. Everything else needs a valid
+ * session token (cookie, see lib/auth); on success `req.user` is set to
+ * the token subject (username).
+ * @returns 401 `{ error: 'Authentication required' }` when the token is
+ *          missing/invalid; otherwise calls next().
+ */
 function requireApiAuth(req, res, next) {
   // Read live: the getter reflects runtime toggles (Settings → auth on/off).
   if (!auth.AUTH_ENABLED) return next();
@@ -67,7 +86,8 @@ function requireApiAuth(req, res, next) {
     req.path.startsWith('/api/v1/health/') ||
     req.path === '/api/v1/auth/login' ||
     req.path === '/api/v1/auth/me' ||
-    req.path === '/api/v1/auth/config'
+    req.path === '/api/v1/auth/config' ||
+    req.path === '/api/v1/auth/verify'
   ) {
     return next();
   }
@@ -130,6 +150,7 @@ app.use('/api/v1/services', require('./routes/services'));
 app.use('/api/v1/devices',  require('./routes/devices'));
 app.use('/api/v1/jobs',     require('./routes/jobs'));
 app.use('/api/v1/setup',    require('./routes/setup'));
+app.use('/api/v1/security', require('./routes/security'));
 
 // ── Quick healthcheck endpoint (used by Docker HEALTHCHECK instruction) ───────
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));

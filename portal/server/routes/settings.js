@@ -3,12 +3,21 @@
 
 /**
  * @module routes/settings
- * @description REST endpoints for reading and writing the `.env` runtime
- * configuration file that is bind-mounted into the container.
+ * @description REST endpoints for reading and writing the runtime env file
+ * (lib/env DOTENV_PATH: `/config/.env` in Docker mode,
+ * `/etc/printershare/portal.env` in native mode). Session auth required.
  *
- * GET  /api/v1/settings       – Returns all keys (sensitive values redacted).
- * PATCH /api/v1/settings      – Merges a partial key-value object into the
- *                               file; unknown keys are appended.
+ * GET  /api/v1/settings                  – all keys (sensitive values redacted)
+ * PATCH /api/v1/settings                 – merge a partial key-value object
+ *                                          into the file (ALLOWED_SETTINGS
+ *                                          keys only; others are dropped)
+ * POST /api/v1/settings/tailscale/login  – interactive Tailscale login URL
+ * POST /api/v1/settings/tailscale/logout – drop the Tailscale identity
+ *
+ * Most keys only take effect after a service restart; the exceptions that
+ * are hot-applied are listed in the PATCH handler. Network / guest access
+ * (ALLOWED_NETWORKS etc.) is not edited here but via the Security step
+ * (routes/security.js, lib/security-config.js).
  */
 
 const router = require('express').Router();
@@ -19,6 +28,7 @@ const { isNative } = require('../lib/deployment');
 
 const { parseHost } = require('../lib/setup-scripts');
 
+/** Keys the Settings page may write; anything else in a PATCH is ignored. */
 const ALLOWED_SETTINGS = new Set([
   'NGINX_HTTP_PORT',
   'NGINX_HTTPS_PORT',
@@ -27,7 +37,6 @@ const ALLOWED_SETTINGS = new Set([
   'SAMBA_WORKGROUP',
   'SAMBA_SHARE',
   'SAMBA_PASS',
-  'NFS_ALLOWED_SUBNET',
   'PORTAL_SECRET',
   'PORTAL_AUTH',
   'PORTAL_PASS',
@@ -45,27 +54,33 @@ const ALLOWED_SETTINGS = new Set([
   'LOG_LEVEL',
 ]);
 
+/** @param {string|number} raw @returns {boolean} integer in 1–65535 */
 function isValidPort(raw) {
   const n = Number.parseInt(String(raw), 10);
   return Number.isInteger(n) && n >= 1 && n <= 65535;
 }
 
-function isValidCidr(raw) {
-  return /^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}$/.test(String(raw));
-}
 
-/** 0 (or blank, handled by caller) means "keep forever". */
+/**
+ * 0 (or blank, handled by caller) means "keep forever".
+ * @param {string|number} raw
+ * @returns {boolean} integer in 0–3650
+ */
 function isValidRetentionDays(raw) {
   const n = Number.parseInt(String(raw), 10);
   return Number.isInteger(n) && n >= 0 && n <= 3650;
 }
 
+/**
+ * Per-key validation (ports, password length, retention days, booleans,
+ * host, log level). Keys without a rule are accepted as-is.
+ * @param {string} key
+ * @param {string} val
+ * @throws {Error} with a user-facing message if the value is invalid
+ */
 function validateValue(key, val) {
   if (key.endsWith('_PORT') && !isValidPort(val)) {
     throw new Error(`Invalid port for ${key}`);
-  }
-  if (key === 'NFS_ALLOWED_SUBNET' && val && !isValidCidr(val)) {
-    throw new Error('Invalid NFS_ALLOWED_SUBNET (expected CIDR)');
   }
   if (key === 'PORTAL_PASS' && val && val.length < 8) {
     throw new Error('PORTAL_PASS must be at least 8 characters');
@@ -84,6 +99,14 @@ function validateValue(key, val) {
   }
 }
 
+/**
+ * Reduce a client PATCH body to allowed, validated string values. Drops
+ * unknown keys, non-string/number values and the redaction placeholder.
+ * Exported for tests.
+ * @param {Record<string, unknown>} patch
+ * @returns {Record<string, string>}
+ * @throws {Error} from validateValue() on the first invalid value
+ */
 function sanitizePatch(patch) {
   const clean = {};
   for (const [key, value] of Object.entries(patch)) {
@@ -111,7 +134,12 @@ router.get('/', (_req, res) => {
 
 /**
  * PATCH /api/v1/settings
- * @param {Record<string, string>} req.body - Key-value pairs to update.
+ * Body: `{ KEY: value, ... }` — key-value pairs to update.
+ * Hot-applied without restart: PORTAL_AUTH, PORTAL_PASS, PORTAL_PUBLIC_SETUP,
+ * PRINTERSHARE_HOST, CUPS_PUBLIC_PORT, and (native mode) TAILSCALE_AUTH_KEY,
+ * which runs `tailscale up --authkey=…` in the background.
+ * @returns 200 `{ ok: true }`; 400 `{ error }` if the body is not an object,
+ *          contains no allowed keys, or a value fails validation.
  */
 router.patch('/', (req, res) => {
   const patch = req.body;
@@ -167,6 +195,10 @@ router.patch('/', (req, res) => {
  * and connects on its own once the user finishes the login in their
  * browser (health.js's existing status poll picks up the new state).
  */
+// Native mode only (400 otherwise). Responses: 200 `{ url }` login link;
+// 200 `{ alreadyConnected: true }` if `tailscale up` exits 0 without one;
+// 202 `{ pending: true, log }` after 15 s with neither; 500 `{ error }` if
+// tailscale can't be started or exits non-zero.
 router.post('/tailscale/login', (req, res) => {
   if (!isNative()) {
     return res.status(400).json({ error: 'Only available in native deployment mode' });
@@ -234,6 +266,9 @@ router.post('/tailscale/login', (req, res) => {
  * POST /api/v1/settings/tailscale/logout
  * Disconnects and clears the current Tailscale identity, so a different
  * account can be used with a fresh browser login.
+ * Native mode only.
+ * @returns 200 `{ ok: true }`; 400 in Docker mode; 500 `{ error }` if
+ *          `tailscale logout` fails.
  */
 router.post('/tailscale/logout', (_req, res) => {
   if (!isNative()) {
