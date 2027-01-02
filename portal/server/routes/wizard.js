@@ -30,6 +30,7 @@
  */
 
 const router = require('express').Router();
+const { renderXpsHook, XPS_HOOK_PATH } = require('../lib/virtual-printers');
 const fs     = require('node:fs');
 const path   = require('node:path');
 const { spawn, execSync, spawnSync } = require('node:child_process');
@@ -619,41 +620,42 @@ function setupPdfQueue(queueName, res) {
 
 /**
  * Install a cups-pdf PostProcessing hook that converts each PDF to XPS with
- * ghostscript, then create the queue via setupPdfQueue().
- * NOTE: the hook is written with `printf '%s\n' "<JSON string>"` under
- * `sh -c`, so the writing shell expands `$1`, `$CUPS_PRINTER`, `$OUTDIR` and
- * `$(basename …)` and the `\n` escapes stay literal — the resulting script is
- * a single broken line. Errors from these steps are also not checked.
+ * ghostscript (script rendered by lib/virtual-printers.js and written with
+ * `tee` over stdin, so no shell expands it), register it in cups-pdf.conf,
+ * then create the queue via setupPdfQueue(). Stops with an SSE error if a
+ * step fails.
  */
 function setupXpsQueue(queueName, res) {
-  sendSse(res, 'log', `==> Configuring XPS output directory and post-processing hook...`);
-
-  // Write a PostProcessing script that converts PDF→XPS for the Virtual-XPS queue
-  const postScript = [
-    '#!/bin/sh',
-    '# Called by cups-pdf after each job. $1=PDF path, $CUPS_PRINTER=queue name',
-    `[ "$CUPS_PRINTER" = "${queueName}" ] || exit 0`,
-    'OUTDIR=/var/spool/xps-printer/ANONYMOUS',
-    'mkdir -p "$OUTDIR"',
-    'OUT="$OUTDIR/$(basename "${1%.pdf}").xps"',
-    'gs -dNOPAUSE -dBATCH -sDEVICE=xpswrite -sOutputFile="$OUT" "$1" 2>/dev/null && rm -f "$1"',
-  ].join('\n');
-
-  const ws = execIn('ps-cups', [
-    'sh', '-c',
-    `printf '%s\n' ${JSON.stringify(postScript)} > /usr/local/bin/cups-pdf-xps.sh && chmod +x /usr/local/bin/cups-pdf-xps.sh`,
-  ]);
-  const writeScript = spawn(ws.cmd, ws.args);
-
-  writeScript.on('close', () => {
-    // Add PostProcessing line to cups-pdf.conf (idempotent grep+append)
+  sendSse(res, 'log', '==> Configuring XPS output directory and post-processing hook...');
+  let script;
+  try {
+    script = renderXpsHook(queueName);
+  } catch (err) {
+    sendSse(res, 'error', String(err.message));
+    res.end();
+    return;
+  }
+  const native = isNative();
+  const tee = native
+    ? { cmd: 'tee', args: [XPS_HOOK_PATH] }
+    : { cmd: 'docker', args: ['exec', '-i', 'ps-cups', 'tee', XPS_HOOK_PATH] };
+  const writeScript = spawn(tee.cmd, tee.args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  writeScript.stdin.end(script);
+  writeScript.on('error', (err) => { sendSse(res, 'error', `Writing the XPS hook failed: ${err.message}`); res.end(); });
+  writeScript.on('close', (code) => {
+    if (code !== 0) { sendSse(res, 'error', `Writing the XPS hook failed (exit ${code})`); res.end(); return; }
+    // chmod + register the hook in cups-pdf.conf (idempotent grep+append).
     const pc = execIn('ps-cups', [
       'sh', '-c',
-      'grep -q "^PostProcessing" /etc/cups/cups-pdf.conf 2>/dev/null' +
-      ' || echo "PostProcessing /usr/local/bin/cups-pdf-xps.sh" >> /etc/cups/cups-pdf.conf',
+      'chmod 0755 "$1" && { grep -q "^PostProcessing" /etc/cups/cups-pdf.conf 2>/dev/null' +
+      ' || echo "PostProcessing $1" >> /etc/cups/cups-pdf.conf; }',
+      'sh', XPS_HOOK_PATH,
     ]);
     const patchConf = spawn(pc.cmd, pc.args);
-    patchConf.on('close', () => setupPdfQueue(queueName, res));
+    patchConf.on('close', (c) => {
+      if (c !== 0) { sendSse(res, 'error', `Registering the XPS hook failed (exit ${c})`); res.end(); return; }
+      setupPdfQueue(queueName, res);
+    });
   });
 }
 
