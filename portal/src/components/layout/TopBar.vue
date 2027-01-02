@@ -72,6 +72,7 @@ const routeTitles: Record<string, string> = {
   '/print':     'Print',
   '/sharing':   'Sharing',
   '/docs':      'Documents',
+  '/sites':     'Sites',
   '/setup':     'Drivers & setup',
   '/help':      'Remote use & help',
   '/settings':  'Settings',
