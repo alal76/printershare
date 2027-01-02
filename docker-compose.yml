@@ -59,7 +59,7 @@ services:
     build:
       context: ./portal
       args:
-        # Optional OCR variant (+150-200 MB): ocrmypdf + Tesseract languages.
+        # Optional OCR variant (~+450 MB): ocrmypdf + Tesseract languages.
         WITH_OCR:  ${PORTAL_WITH_OCR:-false}
         OCR_LANGS: ${PORTAL_OCR_LANGS:-eng}
     container_name: ps-portal

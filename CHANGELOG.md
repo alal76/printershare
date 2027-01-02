@@ -52,7 +52,7 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
 - `scripts/vendor-drivers.sh`: optional checksum-verified install of vendor
   scanner drivers (brscan4, epsonscan2) from the vendor's download.
 - Optional `portal-ocr` image variant (`PORTAL_IMAGE=portal-ocr`) and
-  `WITH_OCR` / `OCR_LANGS` build args. OCR adds about 150–200 MB, so the
+  `WITH_OCR` / `OCR_LANGS` build args. OCR adds about 450 MB (measured in CI: 772 MB → 1.22 GB), so the
   default image stays without it. CI smoke-tests blank removal, duplex and
   OCR with the real tools.
 

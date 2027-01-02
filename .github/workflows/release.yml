@@ -20,7 +20,7 @@ jobs:
       matrix:
         image: [portal, portal-ocr, cups, ipp-usb, scanservjs, samba, nfs, satellite]
         include:
-          # Optional OCR variant of the portal (ocrmypdf + Tesseract, ~+150-200 MB);
+          # Optional OCR variant of the portal (ocrmypdf + Tesseract, ~+450 MB);
           # pulled with PORTAL_IMAGE=portal-ocr (docs/scanning.md).
           - image: portal-ocr
             context: portal

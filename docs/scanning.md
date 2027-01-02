@@ -92,10 +92,11 @@ OCR needs `ocrmypdf` and Tesseract language data on the machine that runs the
 portal.
 
 - **Native / Proxmox installs** install `ocrmypdf`, `tesseract-ocr` and
-  `tesseract-ocr-eng`. Set `PRINTERSHARE_NO_OCR=1` to skip them (about
-  150 MB). To add languages: `apt install tesseract-ocr-deu tesseract-ocr-fra`.
-- **Docker**: OCR adds roughly **150–200 MB** to the portal image (Python,
-  Ghostscript, Tesseract), so it is optional. Use one of these:
+  `tesseract-ocr-eng`. Set `PRINTERSHARE_NO_OCR=1` to skip them (several
+  hundred MB with dependencies). To add languages: `apt install tesseract-ocr-deu tesseract-ocr-fra`.
+- **Docker**: OCR adds roughly **450 MB** to the portal image (Python,
+  Ghostscript, Tesseract; measured in CI: 772 MB without, 1.22 GB with,
+  uncompressed), so it is optional. Use one of these:
   - pull the published variant: `PORTAL_IMAGE=portal-ocr` in `.env`. It
     includes eng, deu, fra, spa, ita and nld.
   - or build it yourself: `PORTAL_WITH_OCR=true` and

@@ -94,7 +94,7 @@ bash "$(dirname "$0")/fix-imagemagick-policy.sh"
 
 # Scan post-processing (docs/scanning.md): qpdf + poppler-utils for duplex,
 # blank-page removal and PDF combine; ocrmypdf + Tesseract for OCR/deskew/
-# rotate (set PRINTERSHARE_NO_OCR=1 to skip the ~150 MB OCR stack).
+# rotate (set PRINTERSHARE_NO_OCR=1 to skip the OCR stack, several hundred MB).
 info "Installing scan post-processing tools..."
 apt-get install -y --no-install-recommends qpdf poppler-utils
 if [[ "${PRINTERSHARE_NO_OCR:-0}" != "1" ]]; then

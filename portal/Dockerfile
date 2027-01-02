@@ -43,7 +43,7 @@ COPY --from=docker-tools /usr/local/libexec/docker/cli-plugins/docker-compose /u
 RUN apk add --no-cache curl rclone qpdf poppler-utils
 
 # Optional OCR (searchable PDFs, deskew, auto-rotate): ocrmypdf pulls in
-# Python, Ghostscript and Tesseract, roughly +150-200 MB, so it is a build
+# Python, Ghostscript and Tesseract, roughly +450 MB (772 MB → 1.22 GB), so it is a build
 # arg. Build with:  docker compose build --build-arg WITH_OCR=true portal
 # (or PORTAL_WITH_OCR=true in .env). OCR_LANGS are Tesseract language packs
 # (Alpine tesseract-ocr-data-<lang>), space-separated, e.g. "eng deu fra";
