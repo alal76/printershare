@@ -602,76 +602,10 @@ UNIT
 # ── Nginx site (native, replaces the docker nginx config) ───────────────────
 info "Configuring nginx"
 SERVER_NAME="$(hostname -f 2>/dev/null || hostname)"
-cat >/etc/nginx/sites-available/printershare <<NGINX
-# printershare — native LXC deployment
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-
-    client_max_body_size 64M;
-
-    # Built Vue SPA + Express API (portal serves both)
-    location / {
-        proxy_pass         http://127.0.0.1:$PORTAL_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header   Host              \$host;
-        proxy_set_header   X-Real-IP         \$remote_addr;
-        proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto \$scheme;
-    }
-
-    # Login gate for /scan/ and /escl/: the portal answers 204 (valid
-    # session, or guest scanning enabled in the Security wizard) or 401.
-    location = /_ps_auth_scan {
-        internal;
-        proxy_pass               http://127.0.0.1:$PORTAL_PORT/api/v1/auth/verify?scope=scan;
-        proxy_pass_request_body  off;
-        proxy_set_header         Content-Length "";
-        proxy_set_header         Cookie \$http_cookie;
-    }
-    location @ps_login {
-        return 302 /login?next=\$request_uri;
-    }
-
-    # Scanservjs UI + WebSocket (login-gated, see above)
-    location /scan/ {
-        auth_request       /_ps_auth_scan;
-        error_page 401 = @ps_login;
-        rewrite            ^/scan/(.*)\$ /\$1 break;
-        proxy_pass         http://127.0.0.1:$SCANSERVJS_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header   Upgrade           \$http_upgrade;
-        proxy_set_header   Connection        "upgrade";
-        proxy_set_header   Host              \$host;
-        proxy_read_timeout 300s;
-    }
-
-    # CUPS web admin (loopback only by default — see cupsd.conf)
-    location /cups/ {
-        proxy_pass         http://127.0.0.1:631/;
-        proxy_set_header   Host              \$host;
-        proxy_set_header   X-Real-IP         \$remote_addr;
-    }
-
-    # AirSane web UI + eSCL endpoints (proxied for portal access; native
-    # Bonjour discovery on port $AIRSANE_PORT remains the primary path).
-    location /escl/ {
-        auth_request       /_ps_auth_scan;
-        error_page 401 = @ps_login;
-        proxy_pass         http://127.0.0.1:$AIRSANE_PORT/;
-        proxy_http_version 1.1;
-        proxy_set_header   Host              \$host;
-        proxy_set_header   X-Real-IP         \$remote_addr;
-        proxy_read_timeout 300s;
-    }
-}
-NGINX
-ln -sf /etc/nginx/sites-available/printershare /etc/nginx/sites-enabled/printershare
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl enable --now nginx
-systemctl reload nginx
+# Shared with install-native.sh: portal on /, login-gated /scan/ and /escl/.
+# shellcheck source=../lib/native-common.sh
+source "$REPO_DIR/scripts/lib/native-common.sh"
+ps_write_nginx_site
 
 # ── Samba ───────────────────────────────────────────────────────────────────
 info "Configuring Samba (\\\\$SERVER_NAME\\Scans)"
@@ -725,7 +659,12 @@ if [[ "$INSTALL_TAILSCALE" == "1" ]] && ! command -v tailscale >/dev/null; then
     apt-get install -y --no-install-recommends tailscale
     systemctl enable --now tailscaled
     if [[ -n "$_TS_KEY" ]]; then
-        tailscale up --authkey="$_TS_KEY" --accept-routes || warn "tailscale up failed — check key"
+        # Hand the key over in a private file, never on the command line
+        # (argv is visible to every local user via ps).
+        _TS_DIR="$(mktemp -d)"; chmod 700 "$_TS_DIR"
+        ( umask 077; printf '%s\n' "$_TS_KEY" > "$_TS_DIR/authkey" )
+        tailscale up --auth-key="file:$_TS_DIR/authkey" --accept-routes || warn "tailscale up failed — check key"
+        rm -rf "$_TS_DIR"
     fi
     # Store the key in the portal env if it came from the environment
     if [[ -n "${TAILSCALE_AUTH_KEY:-}" ]]; then
