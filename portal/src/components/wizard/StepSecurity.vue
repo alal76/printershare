@@ -175,6 +175,31 @@
         <h4 class="text-sm font-medium text-gray-800">
           Guest access (each is off unless you switch it on)
         </h4>
+        <!-- Prominent: authenticated printing breaks many driverless clients. -->
+        <div
+          v-if="!settings.guestPrinting"
+          role="alert"
+          class="p-3 rounded-xl border-2 border-amber-300 bg-amber-50 text-sm text-amber-900 space-y-2"
+          data-testid="printing-compat-warning"
+        >
+          <p class="font-semibold flex items-center gap-1.5">
+            <AlertTriangleIcon class="w-4 h-4 flex-shrink-0" />
+            Printing will ask for a password
+          </p>
+          <p class="text-xs">
+            With guest printing off, every print job needs the print user's password. iPhone, iPad, Mac and
+            Linux ask for it once. <strong>Many Android phones (Mopria / Default Print Service) and the
+              built-in Windows IPP driver cannot send a password and will fail to print.</strong>
+          </p>
+          <button
+            type="button"
+            class="btn-secondary text-xs py-1.5"
+            data-testid="enable-guest-printing"
+            @click="settings.guestPrinting = true"
+          >
+            Allow guest printing (no password, allowed networks only)
+          </button>
+        </div>
         <div
           v-for="g in guestOptions"
           :key="g.key"
@@ -344,7 +369,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { Loader2Icon } from 'lucide-vue-next'
+import { Loader2Icon, AlertTriangleIcon } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -390,7 +415,7 @@ const guestOptions: Array<{ key: GuestKey; label: string; risk: string; note?: s
     key: 'guestPrinting',
     label: 'Guest printing (anonymous IPP)',
     risk: 'Anyone on the allowed networks can print without a password and use up paper and ink.',
-    note: 'Leaving this off means print clients must log in with the print user. iPhone/iPad and Mac ask for it, but many Android (Mopria) phones and the built-in Windows IPP driver cannot log in and will fail to print. Turn this on if you rely on those.',
+    note: 'Off: print clients must log in with the print user; many Android (Mopria) phones and the built-in Windows IPP driver cannot, and will fail to print.',
   },
   {
     key: 'guestScanning',

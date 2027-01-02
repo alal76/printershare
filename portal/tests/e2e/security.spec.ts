@@ -95,6 +95,21 @@ test.describe('Security setup', () => {
     expect(calls.apply).toMatchObject({ adminPassword: 'Correct-Horse-9', settings: { nfsEnabled: true, nfsReadOnly: true } })
   })
 
+  test('driverless-client warning is prominent and enables guest printing in one click', async ({ page }) => {
+    await mockSecurity(page)
+    await page.goto('/settings/security')
+    const warning = page.getByTestId('printing-compat-warning')
+    await expect(warning).toBeVisible()
+    await expect(warning).toContainText(/Android/)
+    await expect(warning).toContainText(/Windows IPP driver/)
+    await page.getByTestId('enable-guest-printing').click()
+    await expect(page.getByTestId('guest-guestPrinting')).toBeChecked()
+    await expect(warning).toBeHidden()
+    // Switching it back off brings the warning back.
+    await page.getByTestId('guest-guestPrinting').uncheck()
+    await expect(warning).toBeVisible()
+  })
+
   test('shows server-side validation errors', async ({ page }) => {
     await mockSecurity(page)
     await page.route('/api/v1/security/preview', route => route.fulfill({ status: 400, json: { error: 'too many networks' } }))
@@ -149,5 +164,16 @@ test.describe('First-run wizard', () => {
     await expect(next).toBeEnabled()
     // The Samba password typed in "Set Passwords" is passed through to the apply.
     expect(calls.apply).toMatchObject({ sambaPassword: 'Samba-Pass-123' })
+  })
+})
+
+test.describe('Forced password change', () => {
+  test('a reload cannot skip it: the server flag from /auth/me routes to /change-password', async ({ page }) => {
+    await page.route('/api/v1/auth/config', route => route.fulfill({ json: { authEnabled: true, publicSetup: false } }))
+    await page.route('/api/v1/auth/me', route => route.fulfill({ json: { authenticated: true, authEnabled: true, user: 'admin', mustChangePassword: true } }))
+    await page.goto('/dashboard')
+    await expect(page).toHaveURL(/\/change-password$/)
+    await page.goto('/settings')
+    await expect(page).toHaveURL(/\/change-password$/)
   })
 })
