@@ -1,0 +1,13 @@
+# One-shot health check of the PrinterShare satellite (GET /healthz on the
+# status port). Fails (visible in `systemctl --failed` and the journal) when
+# the satellite is not paired, the main site hasn't answered for 3
+# heartbeats, or a relay is down. Triggered by the .timer.
+[Unit]
+Description=PrinterShare satellite health check
+After=printershare-satellite.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/printershare/satellite.env
+Environment=PRINTERSHARE_ROLE=satellite
+ExecStart=/usr/bin/node /opt/printershare-satellite/server/satellite/index.js healthcheck
