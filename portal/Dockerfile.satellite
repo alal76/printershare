@@ -1,0 +1,36 @@
+# ============================================================================
+# portal/Dockerfile.satellite — slim image for the PrinterShare SATELLITE role
+# (docs/satellite.md). Build context: ./portal.
+#
+# Contains only node:20-alpine, avahi-tools (avahi-browse, for discovering
+# printers on the satellite's LAN) and the dependency-free satellite code
+# (server/satellite). No CUPS, no SANE, no npm packages. Multi-arch
+# (amd64, arm64, arm/v7) so it runs on a Raspberry Pi Zero 2 W.
+#
+# Runtime expectations (docker-compose.satellite.yml):
+#   - network_mode: host (mDNS, the relays and Tailscale live on the host);
+#   - the host runs avahi-daemon; /etc/avahi/services is bind-mounted so the
+#     satellite's service files are published by the host's avahi, and the
+#     D-Bus socket is mounted read-only for avahi-browse;
+#   - /var/lib/printershare-satellite is a volume (pairing state, 0600).
+# ============================================================================
+FROM node:20-alpine
+
+RUN apk add --no-cache avahi-tools tini
+
+WORKDIR /app
+COPY server/satellite/ ./server/satellite/
+
+ENV NODE_ENV=production \
+    PRINTERSHARE_ROLE=satellite \
+    SATELLITE_STATE_DIR=/var/lib/printershare-satellite \
+    SATELLITE_AVAHI_DIR=/etc/avahi/services
+
+RUN mkdir -p /var/lib/printershare-satellite && chmod 700 /var/lib/printershare-satellite
+
+# /healthz: paired, main site answered within 3 heartbeats, relays listening.
+HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \
+  CMD ["node", "server/satellite/index.js", "healthcheck"]
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "server/satellite/index.js"]

@@ -602,7 +602,7 @@ UNIT
 # ── Nginx site (native, replaces the docker nginx config) ───────────────────
 info "Configuring nginx"
 SERVER_NAME="$(hostname -f 2>/dev/null || hostname)"
-# Shared with install-native.sh: portal on /, login-gated /scan/ and /escl/.
+# Shared with install-native.sh: portal on /, login-gated /scanner/ and /escl/.
 # shellcheck source=../lib/native-common.sh
 source "$REPO_DIR/scripts/lib/native-common.sh"
 ps_write_nginx_site
@@ -698,7 +698,7 @@ cat <<EOF
 ══════════════════════════════════════════════════════════════
   Portal      : http://$ip/
   CUPS admin  : http://$ip:631/   (loopback by default)
-  Scanservjs  : http://$ip/scan/
+  Scanservjs  : http://$ip/scanner/
   AirSane     : http://$ip/escl/  (eSCL/AirScan on Bonjour _uscan._tcp)
   Samba share : \\\\$ip\\Scans     (user: $SAMBA_USER / pass: $SAMBA_PASS)
   Portal login: user: $PORTAL_USER_SHOW   pass: $PORTAL_PASS_SHOW

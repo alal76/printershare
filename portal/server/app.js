@@ -24,11 +24,16 @@
  *  *    /api/v1/jobs           → print job listing / control
  *  GET  /api/v1/setup          → drivers & setup downloads (optionally public)
  *  *    /api/v1/security       → Security wizard: posture, preview, apply
+ *  *    /api/v1/satellites     → Sites: pair/list/remove satellites (admin)
+ *  POST /api/v1/satellite/*    → satellite pairing + heartbeat (tailnet-only,
+ *                                own bearer auth; see routes/satellites.js)
  *  GET  /*                     → Vue SPA fallback (index.html)
  *
  * Every /api/ route requires a valid session cookie when auth is enabled
- * (see requireApiAuth below), except health, the public auth endpoints and
- * — when PORTAL_PUBLIC_SETUP is on — read-only /api/v1/setup requests.
+ * (see requireApiAuth below), except health, the public auth endpoints,
+ * the satellite API (which enforces its own per-satellite credentials and
+ * a tailnet source check) and — when PORTAL_PUBLIC_SETUP is on — read-only
+ * /api/v1/setup requests.
  */
 
 const express = require('express');
@@ -94,6 +99,8 @@ function requireApiAuth(req, res, next) {
   }
 
   if (isPublicSetupRequest(req)) return next();
+  // Satellites authenticate with their own bearer secret (routes/satellites.js).
+  if (req.path.startsWith('/api/v1/satellite/')) return next();
 
   const payload = verifySessionToken(readSessionToken(req));
   if (!payload) return res.status(401).json({ error: 'Authentication required' });
@@ -166,6 +173,9 @@ app.use('/api/v1/devices',  require('./routes/devices'));
 app.use('/api/v1/jobs',     require('./routes/jobs'));
 app.use('/api/v1/setup',    require('./routes/setup'));
 app.use('/api/v1/security', require('./routes/security'));
+const satellites = require('./routes/satellites');
+app.use('/api/v1/satellites', satellites.admin);
+app.use('/api/v1/satellite',  satellites.agent);
 
 // ── Quick healthcheck endpoint (used by Docker HEALTHCHECK instruction) ───────
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));

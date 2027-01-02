@@ -314,7 +314,7 @@ function createSetupRouter(deps = {}) {
       publicSetup: isPublicSetupEnabled(),
       guestPrinting: String(process.env.GUEST_PRINTING || '').toLowerCase() === 'true',
       detectedOs:  S.detectOs(req.get('user-agent')),
-      scanWebUrl:  `${portalBase}/scan/`,
+      scanWebUrl:  `${portalBase}/scanner/`,
       printers,
       scanners:    scanners.map(s => ({ device: s.device, vendor: s.vendor, model: s.model, type: s.type })),
     });
@@ -401,3 +401,5 @@ module.exports = createSetupRouter();
 module.exports.createSetupRouter = createSetupRouter;
 module.exports.isPublicSetupEnabled = isPublicSetupEnabled;
 module.exports.parseLpoptions = parseLpoptions;
+module.exports.listCupsQueues = listCupsQueues;
+module.exports.listScanners = listScanners;

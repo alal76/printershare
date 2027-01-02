@@ -22,7 +22,24 @@ All notable changes to PrinterShare. Versions follow [SemVer](https://semver.org
   iPad, iPad Pro 11, Galaxy Tab S4, Firefox, WebKit and Edge projects in the
   nightly/manual `e2e-extended` workflow.
 
+- **Satellite sites** (`PRINTERSHARE_ROLE=satellite`, docs/satellite.md): a
+  small box at a second location re-announces the main site's printers
+  (`_ipp`/`_ipps` with AirPrint TXT) and scanner (`_uscan`) on its LAN via
+  avahi, relays IPP/eSCL over Tailscale with fixed targets, shares its own
+  printers back (re-resolved by MAC / mDNS when DHCP addresses change) and
+  serves a status page + `/healthz`. Native installer
+  (`scripts/install-satellite.sh`, hardened systemd units + health timer) and
+  a slim multi-arch image (`portal/Dockerfile.satellite`, amd64/arm64/arm/v7,
+  `docker-compose.satellite.yml`).
+- **Sites** page (`/sites`): pair satellites with one-time tokens (hashed,
+  15 min), see online state, last contact, announcements and relays, and add
+  shared-back printers as CUPS queues in one click.
+
 ### Fixed
+- Loading or reloading `/scan` opened scanservjs instead of the portal's Scan
+  page (nginx answered `/scan` with a redirect to its `/scan/` location, and
+  vite preview proxied it). scanservjs now lives under **`/scanner/`**
+  (still login-gated); old `/scan/…` links redirect there.
 - `POST /api/v1/wizard/rclone-auth` no longer passes the OAuth token (or S3
   keys) on the `rclone config create` command line, where other local users
   could read it from the process list. The remote is written straight into

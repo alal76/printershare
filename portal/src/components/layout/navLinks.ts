@@ -7,7 +7,7 @@
 import type { Component } from 'vue'
 import {
   LayoutDashboardIcon, UsbIcon, ScanIcon, PrinterIcon, ShareIcon,
-  DownloadIcon, FileTextIcon, SettingsIcon, LifeBuoyIcon,
+  DownloadIcon, FileTextIcon, SettingsIcon, LifeBuoyIcon, Building2Icon,
 } from 'lucide-vue-next'
 
 export interface NavLink { to: string; label: string; short: string; icon: Component }
@@ -24,6 +24,7 @@ export const primaryLinks: NavLink[] = [
 export const secondaryLinks: NavLink[] = [
   { to: '/sharing',   label: 'Sharing',           short: 'Sharing',  icon: ShareIcon },
   { to: '/setup',     label: 'Drivers & setup',   short: 'Setup',    icon: DownloadIcon },
+  { to: '/sites',     label: 'Sites',             short: 'Sites',    icon: Building2Icon },
   { to: '/help',      label: 'Remote use & help', short: 'Help',     icon: LifeBuoyIcon },
   { to: '/docs',      label: 'Documents',         short: 'Docs',     icon: FileTextIcon },
   { to: '/settings',  label: 'Settings',          short: 'Settings', icon: SettingsIcon },

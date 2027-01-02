@@ -46,10 +46,14 @@ Tailscale is switched on.
 | iPhone / iPad | Tap **Install AirPrint profile (Tailscale)**, then *Settings → Profile Downloaded → Install* (see below) |
 | Android | *Default Print Service → Add printer → Add printer by IP address* with the Tailscale name, or Mopria's manual add |
 | ChromeOS | *Settings → Print and scan → Printers → Add printer → Add manually*: address `<tailscale-name>:631`, protocol IPP, queue `printers/<queue>` |
-| Scanning (all) | Use the web scanner (`http://<tailscale-name>/scan/`). eSCL scanner apps need mDNS and won't find the scanner remotely |
+| Scanning (all) | Use the web scanner (`http://<tailscale-name>/scanner/`). eSCL scanner apps need mDNS and won't find the scanner remotely |
 
 The portal's **Remote use & setup** page (`/help`) has the same guide in plain
 language, per OS, with a QR code that opens `/setup` on a phone. It prints cleanly.
+
+For a whole second location (everyone there, no per-device setup), use a
+**satellite** instead: a small box there re-announces the printers on its
+LAN, so discovery works again. See [satellite.md](satellite.md).
 
 ### Which name is used
 

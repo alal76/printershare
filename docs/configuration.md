@@ -26,7 +26,7 @@
 | `GUEST_PRINTING` | `false` | `true` = anonymous IPP printing from `ALLOWED_NETWORKS`; `false` = CUPS asks for `PRINT_USER`/`PRINT_PASS` (see [SECURITY.md](../SECURITY.md#authenticated-printing-and-driverless-clients)) |
 | `PRINT_USER` / `PRINT_PASS` | `printer` / generated | Print login used when guest printing is off |
 | `CUPS_ADMIN_PASS` | generated | Password of the CUPS web-admin user inside the Docker cups container (random if empty) |
-| `GUEST_SCANNING` | `false` | `true` opens `/scan/` and eSCL (AirSane) to `ALLOWED_NETWORKS` without login |
+| `GUEST_SCANNING` | `false` | `true` opens `/scanner/` and eSCL (AirSane) to `ALLOWED_NETWORKS` without login |
 | `SAMBA_GUEST` | `false` | `true` allows passwordless access to the scans share |
 | `NFS_ENABLED` | `false` | Export the scans folder over NFS (Docker: adds the `nfs` profile) |
 | `NFS_READONLY` | `true` | NFS export is read-only unless set to `false` |
@@ -42,6 +42,9 @@
 | `RCLONE_GDRIVE_REMOTE` | — | rclone remote name for Google Drive |
 | `RCLONE_ONEDRIVE_REMOTE` | — | rclone remote name for OneDrive |
 | `PRINTERSHARE_TAILSCALE_HOST` | auto | Host name (or IP, no port) used for the *Away, over Tailscale* installers and AirPrint profiles on Drivers & setup. Default: the MagicDNS name from `tailscale status --json`, else the Tailscale IP |
+| `SATELLITE_ALLOWED_NETWORKS` | Tailscale ranges + loopback | CIDRs allowed to call the satellite API (`/api/v1/satellite/*`); see [satellite.md](satellite.md) |
+| `PRINTERSHARE_ESCL_PORT` | — | eSCL port of this site's scanner (AirSane: `8090`) that satellites relay to; empty = printers only |
+| `SATELLITE_ANNOUNCE_IPPS` | `false` | `true` = satellites also announce `_ipps._tcp` (only if CUPS serves TLS) |
 | `TAILSCALE_AUTH_KEY` | — | Tailscale auth key for VPN |
 | `PORTAL_PUBLIC_SETUP` | `false` | `true` lets unauthenticated LAN guests open the Drivers & setup page and its read-only download endpoints — see [drivers-and-setup.md](drivers-and-setup.md) |
 | `PRINTERSHARE_HOST` | — | Host name or IP written into generated installers; empty = the address the visitor used |

@@ -81,6 +81,11 @@ jobs:
             platforms: linux/amd64,linux/arm64
           - image: nfs
             platforms: linux/amd64,linux/arm64
+          # Satellite role: slim image built from ./portal (Dockerfile.satellite).
+          - image: satellite
+            context: portal
+            dockerfile: Dockerfile.satellite
+            platforms: linux/amd64,linux/arm64
 
     steps:
       - name: Checkout
@@ -98,7 +103,8 @@ jobs:
       - name: Build ${{ matrix.image }} image (no push)
         uses: docker/build-push-action@v7
         with:
-          context: ./${{ matrix.image }}
+          context: ./${{ matrix.context || matrix.image }}
+          file: ./${{ matrix.context || matrix.image }}/${{ matrix.dockerfile || 'Dockerfile' }}
           platforms: ${{ matrix.platforms }}
           push: false
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -177,7 +183,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Run shellcheck
-        run: shellcheck clients/client-linux.sh clients/client-macos.sh samba/entrypoint.sh nfs/entrypoint.sh
+        run: shellcheck clients/client-linux.sh clients/client-macos.sh samba/entrypoint.sh nfs/entrypoint.sh scripts/install-satellite.sh
 
   # ── E2E tests (only on push to main, not on PRs to save minutes) ────────
   e2e:

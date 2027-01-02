@@ -8,7 +8,7 @@ const MOCK_SETUP = {
   portalBase: base,
   publicSetup: true,
   detectedOs: 'windows',
-  scanWebUrl: `${base}/scan/`,
+  scanWebUrl: `${base}/scanner/`,
   printers: [{
     name: 'Office_Laser',
     info: 'Office Laser',

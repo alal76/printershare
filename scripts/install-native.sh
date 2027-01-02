@@ -57,6 +57,10 @@ NODE_VERSION="20"
 RCLONE_VERSION="v1.67.0"
 SCANSERVJS_DIR="/opt/scanservjs"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Satellite role (second site relay, no CUPS/SANE): separate slim installer.
+if [[ "${PRINTERSHARE_ROLE:-}" == "satellite" ]]; then
+    exec bash "$REPO_DIR/scripts/install-satellite.sh" "$@"
+fi
 PORTAL_PORT="${PORTAL_PORT:-3000}"
 # shellcheck disable=SC2034  # read by scripts/lib/native-common.sh
 SCANSERVJS_PORT=8080
@@ -280,7 +284,7 @@ systemctl enable --now nfs-kernel-server || true
 
 # ── Nginx ─────────────────────────────────────────────────────────────────
 info "Configuring Nginx..."
-# Native site (portal on loopback, login-gated /scan/). nginx/nginx.conf is
+# Native site (portal on loopback, login-gated /scanner/). nginx/nginx.conf is
 # the Docker config and does not work here.
 ps_write_nginx_site
 

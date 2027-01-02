@@ -313,6 +313,7 @@ msg_ok "PrinterShare repository is ready at ${INSTALL_DIR}."
 msg_ok "To complete installation:"
 msg_ok "  - For bare-metal Linux:   sudo bash scripts/install-native.sh"
 msg_ok "  - For Proxmox LXC:        sudo bash scripts/proxmox/install.sh"
+msg_ok "  - For a satellite site:  sudo bash scripts/install-satellite.sh (see docs/satellite.md)"
 msg_ok "After install, use:        sudo bash scripts/deploy.sh  (to update/restart)"
 
 # ═══════════════════════════════════════════════════════════════════════════

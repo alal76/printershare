@@ -26,7 +26,7 @@ profile) as described in [remote-access.md](remote-access.md).
 | Linux (Debian, Ubuntu, Fedora, Arch, …) | CUPS, IPP Everywhere (driverless) | `sane-airscan` | Tailscale installer |
 | FreeBSD | CUPS (`pkg install cups`) + installer / `lpadmin` | `sane-airscan`, or web scanner | Tailscale installer |
 
-The web scanner (`http://<server-ip>/scan/`) works in any browser on every system.
+The web scanner (`http://<server-ip>/scanner/`) works in any browser on every system.
 
 Replace `<queue>` with the CUPS queue name shown on the portal's Devices or Drivers & setup page.
 
@@ -128,7 +128,7 @@ The scanner is shared over eSCL/AirScan (by AirSane), announced through mDNS:
 - **Over Tailscale (all systems)**: scanner discovery needs mDNS, so use the web scanner.
 
 On every platform, the portal's own scan page (`http://<server-ip>/`) and the
-scanservjs UI (`http://<server-ip>/scan/`) work in any browser with no setup.
+scanservjs UI (`http://<server-ip>/scanner/`) work in any browser with no setup.
 That is the primary interface; the OS integrations above are a convenience layer on top.
 
 ## Helper scripts

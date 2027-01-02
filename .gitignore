@@ -1,5 +1,7 @@
 .env
 .env.local
+# Satellite settings (contain the pairing token)
+satellite.env
 .ct-credentials.local
 *.log
 

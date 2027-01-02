@@ -48,6 +48,12 @@ All routes under `/api/v1/` except `/auth/*` and `/health` require a valid sessi
 | `GET`    | `/setup/printers/:queue/airprint.mobileconfig` | Unsigned iOS/iPadOS AirPrint profile (`?via=tailscale`, `?tls=0\|1`) |
 | `GET`    | `/setup/printers/:queue/ppd` | The queue's PPD as served by CUPS |
 | `GET`    | `/setup/printers/:queue/drivers/:os/:file` | Admin-supplied vendor driver file |
+| `GET`    | `/satellites` | Satellite sites: state, announcements, shared-back printers, pending tokens |
+| `POST`   | `/satellites/pairing-tokens` | One-time pairing token (15 min, shown once) |
+| `DELETE` | `/satellites/:id` | Forget a satellite (revokes its secret) |
+| `POST`   | `/satellites/:id/printers/:printerId/queue` | CUPS queue pointing at the satellite's relay for a shared-back printer |
+| `POST`   | `/satellite/pair` | Satellite → main: exchange a pairing token for a per-satellite secret (tailnet sources only, not session-gated) |
+| `POST`   | `/satellite/heartbeat` | Satellite → main: status report, returns what to announce (`Authorization: Bearer <id>.<secret>`) |
 | `GET`    | `/logs/:service` | Tail service logs |
 | `GET`    | `/services` | Service status |
 | `POST`   | `/services/:name/restart` | Restart a service |

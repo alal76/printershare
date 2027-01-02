@@ -1,0 +1,35 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# docker-compose.satellite.yml — PrinterShare SATELLITE role (second site).
+# See docs/satellite.md.
+#
+#   cp satellite.env.example satellite.env   # fill in main host + token
+#   docker compose -f docker-compose.satellite.yml up -d --build
+#
+# Host requirements: Tailscale (logged in to the same tailnet as the main
+# PrinterShare) and avahi-daemon, both installed natively on the host.
+# To use the published multi-arch image instead of building locally, set
+# PRINTERSHARE_SATELLITE_IMAGE=<registry>/satellite:<version> (same registry
+# as PRINTERSHARE_REGISTRY in .env.example) and drop --build.
+# ═══════════════════════════════════════════════════════════════════════════
+services:
+  satellite:
+    build:
+      context: ./portal
+      dockerfile: Dockerfile.satellite
+    image: ${PRINTERSHARE_SATELLITE_IMAGE:-printershare-satellite:local}
+    container_name: ps-satellite
+    restart: unless-stopped
+    # mDNS, the LAN relays (631, 8090), shared-back relays (8631+) and the
+    # status page (8088) all need the host's network stack.
+    network_mode: host
+    env_file:
+      - satellite.env
+    volumes:
+      - /etc/avahi/services:/etc/avahi/services
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+      - satellite-state:/var/lib/printershare-satellite
+    # Small footprint for Pi Zero 2 W class hardware.
+    mem_limit: 128m
+
+volumes:
+  satellite-state:

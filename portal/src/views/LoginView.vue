@@ -80,8 +80,10 @@
  * `stores/auth.ts`) and redirects to `?next=` on success; server errors
  * (bad credentials, rate limiting) are shown inline.
  *
- * Note: `?next=` is only used with `router.replace`, so it always stays an
- * in-app route (no open redirect to external URLs).
+ * Note: `?next=` always stays on this origin (no open redirect): SPA routes
+ * go through `router.replace`; the server-side pages behind the nginx login
+ * gate (`/scanner/…` scanservjs, `/escl/…`) are opened with a same-origin
+ * `location.assign`, at most once per 10 s so a failing gate can't loop.
  */
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -93,6 +95,28 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
+/** Server-side (non-SPA) pages nginx sends to /login?next=… */
+const SERVER_PATH_RE = /^\/(scanner|escl)\/[^\\]*$/
+
+/**
+ * Go to `?next=` (default /dashboard) after login.
+ * @param fresh true right after a successful login (always follow server paths)
+ */
+async function goNext(fresh: boolean): Promise<void> {
+  const next = typeof route.query.next === 'string' ? route.query.next : '/dashboard'
+  if (SERVER_PATH_RE.test(next) && !next.startsWith('//')) {
+    const last = Number(sessionStorage.getItem('ps-login-next-at') || 0)
+    if (fresh || Date.now() - last > 10_000) {
+      sessionStorage.setItem('ps-login-next-at', String(Date.now()))
+      window.location.assign(next)
+      return
+    }
+    await router.replace('/dashboard')
+    return
+  }
+  await router.replace(next)
+}
+
 const username = ref('admin')
 const password = ref('')
 const loading = ref(false)
@@ -100,10 +124,7 @@ const error = ref('')
 
 onMounted(async () => {
   await auth.refresh()
-  if (!auth.authEnabled || auth.authenticated) {
-    const nextPath = typeof route.query.next === 'string' ? route.query.next : '/dashboard'
-    await router.replace(nextPath)
-  }
+  if (!auth.authEnabled || auth.authenticated) await goNext(false)
 })
 
 async function onSubmit() {
@@ -111,8 +132,7 @@ async function onSubmit() {
   error.value = ''
   try {
     await auth.login(username.value.trim(), password.value)
-    const nextPath = typeof route.query.next === 'string' ? route.query.next : '/dashboard'
-    await router.replace(nextPath)
+    await goNext(true)
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {

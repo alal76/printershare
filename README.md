@@ -18,6 +18,7 @@ portal handles scanning, print jobs, setup and per-OS installers.
 - **Drivers & setup page**: every shared printer and scanner with one-click installers for Windows (`.bat`/PowerShell), macOS and Linux (`.sh`), PPD downloads, vendor driver files, and instructions for phones. It opens on the visitor's OS automatically.
 - **Setup wizard**: USB detection, device quirks, passwords, network, a mandatory **Security** step, cloud upload, remote access.
 - **Self-healing**: `printershare-doctor` repairs disabled queues, stuck jobs, wedged scanners and crashed services every 2 minutes, and USB hotplug installs drivers for newly plugged-in devices.
+- **Satellite sites**: a Raspberry Pi at a second house re-announces this site's printers and scanner on its LAN, relays them over Tailscale and shares its own printers back ([docs/satellite.md](docs/satellite.md)).
 - **Extras (optional)**: Samba/NFS scan shares, rclone upload to Google Drive/OneDrive, Paperless-ngx, USB/IP, Tailscale remote access.
 - **Default-deny**: login required, strong admin password enforced, clients limited to your LAN networks, and every kind of guest access (printing, scanning, Samba, NFS, setup page) off until you switch it on. No public-internet tunnel. See [SECURITY.md](SECURITY.md).
 
@@ -26,7 +27,7 @@ portal handles scanning, print jobs, setup and per-OS installers.
 | | How clients see it | Needs on the client |
 |---|---|---|
 | **Every CUPS printer queue** (USB, or network printers you add) | AirPrint / IPP Everywhere / Mopria printer, announced by Bonjour; `ipp://<server>:631/printers/<queue>` | Nothing (Windows: optional installer from the Drivers & setup page) |
-| **Every SANE scanner** | eSCL/AirScan scanner (AirSane) + web scan UI at `/scan/` | Nothing (Linux: `sane-airscan`) |
+| **Every SANE scanner** | eSCL/AirScan scanner (AirSane) + web scan UI at `/scanner/` | Nothing (Linux: `sane-airscan`) |
 | **Scanned files** | Portal downloads, optional Samba `\\<server>\Scans`, NFS, cloud upload | Nothing |
 | **Drivers & setup** | `http://<server>/setup`: per-OS installers, PPDs, vendor drivers | A browser |
 
@@ -114,6 +115,7 @@ Details: [docs/clients.md](docs/clients.md) · [docs/drivers-and-setup.md](docs/
 | Deployment, images, backup/restore, logging | [docs/deployment.md](docs/deployment.md) |
 | Proxmox LXC USB passthrough | [docs/proxmox.md](docs/proxmox.md) |
 | Remote access (Tailscale) | [docs/remote-access.md](docs/remote-access.md) |
+| Satellite sites (second location) | [docs/satellite.md](docs/satellite.md) |
 | USB/IP raw port sharing | [usbip/README.md](usbip/README.md) |
 | ESP32 boards as a Wi-Fi print bridge | [docs/esp32.md](docs/esp32.md) |
 | Development | [docs/development.md](docs/development.md) |

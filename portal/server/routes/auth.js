@@ -7,7 +7,7 @@
  *
  *   GET  /config           auth on/off, username hint, guest-setup flag (public)
  *   GET  /me               current session status (public)
- *   GET  /verify           nginx auth_request check for /scan/ + /escl/ (public)
+ *   GET  /verify           nginx auth_request check for /scanner/ + /escl/ (public)
  *   POST /login            check credentials, set the ps_session cookie (public)
  *   POST /change-password  change the admin password (session required)
  *   POST /logout           clear the session cookie
@@ -140,7 +140,7 @@ router.get('/me', (req, res) => {
 
 /**
  * GET /api/v1/auth/verify?scope=scan — nginx `auth_request` subrequest for
- * the scanservjs UI (/scan/) and the AirSane eSCL proxy (/escl/).
+ * the scanservjs UI (/scanner/) and the AirSane eSCL proxy (/escl/).
  * 204 = allow (auth disabled, guest scanning enabled via the Security
  * wizard, or a valid session cookie); 401 = deny (nginx redirects to login).
  * GUEST_SCANNING is read live so wizard changes apply without a restart.

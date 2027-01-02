@@ -16,7 +16,7 @@ USB Printer/Scanner
 │  │          nginx reverse proxy  :80/443     │  │
 │  │  /        → portal:3000                  │  │
 │  │  /cups/   → cups:631                     │  │
-│  │  /scan/   → scanservjs:8080              │  │
+│  │  /scanner/   → scanservjs:8080              │  │
 │  └───────────────────────────────────────────┘  │
 │                                                 │
 │  ┌──────────┐  ┌──────────────┐                 │
@@ -43,7 +43,7 @@ In the native or Proxmox LXC install, the portal process is managed by `systemd`
 | Component | Role |
 |---|---|
 | **CUPS** | USB printer sharing — IPP + Bonjour auto-discovery |
-| **scanservjs** | Scan backend + preview UI (`/scan/`) |
+| **scanservjs** | Scan backend + preview UI (`/scanner/`) |
 | **Portal** | Vue 3 SPA + Express API — main user interface |
 | **nginx** | Reverse proxy, single port 80/443 entry point |
 | **Samba** | SMB/CIFS share for scan files |

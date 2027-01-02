@@ -24,7 +24,7 @@ export function mockSetup(via: 'lan' | 'tailscale' = 'lan', tailscaleAvailable =
     publicSetup: true,
     guestPrinting: false,
     detectedOs: 'windows',
-    scanWebUrl: `${portal}/scan/`,
+    scanWebUrl: `${portal}/scanner/`,
     printers: [{
       name: 'Office_Laser',
       info: 'Office Laser With A Rather Long Descriptive Name For Wrapping',
@@ -48,7 +48,33 @@ export function mockSetup(via: 'lan' | 'tailscale' = 'lan', tailscaleAvailable =
   }
 }
 
+/** A paired satellite as returned by GET /api/v1/satellites. */
+export function mockSatellite(over: Record<string, unknown> = {}) {
+  return {
+    id: 'sat_0123456789abcdef',
+    name: 'pi-zero-second-house',
+    label: 'Second house',
+    address: 'fd7a:115c:a1e0::9',
+    version: '1.3.0',
+    createdAt: '2027-01-01T10:00:00.000Z',
+    lastSeen: new Date().toISOString(),
+    online: true,
+    report: {
+      announced: { printers: ['Office_Laser'], scanner: true },
+      shared: [{ id: 'Study_Laser', name: 'Study Laser', model: 'Brother HL-L2350DW', rp: 'ipp/print', relayPort: 8631, online: true, address: '192.168.1.77' }],
+      relays: [
+        { name: 'ipp', port: 631, ok: true, connections: 12, lastError: '' },
+        { name: 'escl', port: 8090, ok: true, connections: 3, lastError: '' },
+      ],
+      discovered: [{ name: 'Brother HL-L2350DW series', address: '192.168.1.77' }],
+    },
+    queues: {},
+    ...over,
+  }
+}
+
 const FIXTURES: Record<string, unknown> = {
+  '/api/v1/satellites': { satellites: [mockSatellite()], pendingTokens: [], mainHost: 'printershare.example-tailnet.ts.net', escl: true },
   '/api/v1/auth/config': { authEnabled: false, publicSetup: true },
   '/api/v1/auth/me': { authenticated: true, authEnabled: false },
   '/api/v1/health': {
