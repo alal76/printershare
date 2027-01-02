@@ -1,4 +1,21 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  WizardShell — the setup wizard frame: step dots, current step component,
+  Back / Next / Launch buttons.
+
+  Steps (in order): Prereqs → Detect Devices → Install Drivers → Passwords →
+  Network Options → Security → Cloud Backup → Authenticate Cloud → Remote
+  Access → Review & Build.
+
+  Every step receives `v-model:config` (shared Record<string,string> of env
+  keys collected so far) and `build-logs`, and may emit `valid` to enable /
+  disable Next. Next resets validity to true, so a step blocks only if it
+  emits `valid(false)` itself (StepSecurity does until applied).
+
+  API: POST /api/v1/wizard/state on every Back/Next (saves step + config);
+  POST /api/v1/wizard/build on Launch (SSE stream of log/error/complete),
+  then marks the wizard completed and goes to /dashboard.
+-->
 <template>
   <div class="min-h-screen bg-gradient-to-br from-primary-50 to-blue-100 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl shadow-xl w-full max-w-2xl overflow-hidden">
@@ -89,6 +106,7 @@ import StepUsbDetect    from './StepUsbDetect.vue'
 import StepDriverInstall from './StepDriverInstall.vue'
 import StepPasswords    from './StepPasswords.vue'
 import StepNetwork      from './StepNetwork.vue'
+import StepSecurity     from './StepSecurity.vue'
 import StepCloud        from './StepCloud.vue'
 import StepRcloneAuth   from './StepRcloneAuth.vue'
 import StepRemote       from './StepRemote.vue'
@@ -100,6 +118,7 @@ const steps = [
   'Install Drivers',
   'Set Passwords',
   'Network Options',
+  'Security',
   'Cloud Backup',
   'Authenticate Cloud',
   'Remote Access',
@@ -107,7 +126,7 @@ const steps = [
 ]
 
 const stepComponents = shallowRef([
-  StepPrereqs, StepUsbDetect, StepDriverInstall, StepPasswords, StepNetwork,
+  StepPrereqs, StepUsbDetect, StepDriverInstall, StepPasswords, StepNetwork, StepSecurity,
   StepCloud, StepRcloneAuth, StepRemote, StepConfirm,
 ])
 
@@ -126,6 +145,7 @@ function stepDotClass(i: number) {
   return 'bg-white/30 text-white'
 }
 
+/** Persist the current step index + collected config (POST /api/v1/wizard/state). */
 async function saveStep() {
   await fetch('/api/v1/wizard/state', {
     method:  'POST',
@@ -147,12 +167,18 @@ async function prev() {
 
 type BuildEvent = { type?: string; data?: string }
 
+/** Parse the `data: {...}` line of one SSE frame (null if none). */
 function parseSseChunk(chunk: string): BuildEvent | null {
   const line = chunk.split('\n').find(l => l.startsWith('data: '))
   if (!line) return null
   return JSON.parse(line.slice(6)) as BuildEvent
 }
 
+/**
+ * Apply one build event to the log. Throws on an `error` event (message =
+ * last 30 log lines) so finish() can report it.
+ * @returns true for the `complete` event
+ */
 function handleBuildEvent(evt: BuildEvent): boolean {
   if (evt.type === 'log' && evt.data) {
     buildLogs.value.push(evt.data)
@@ -165,6 +191,10 @@ function handleBuildEvent(evt: BuildEvent): boolean {
   return evt.type === 'complete'
 }
 
+/**
+ * Read the /build SSE response to the end, splitting on blank lines.
+ * @returns whether a `complete` event was seen
+ */
 async function consumeBuildStream(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<boolean> {
   const decoder = new TextDecoder()
   let buffer = ''
@@ -188,6 +218,11 @@ async function consumeBuildStream(reader: ReadableStreamDefaultReader<Uint8Array
   return completed
 }
 
+/**
+ * Launch: POST /api/v1/wizard/build with the collected config, stream the
+ * log into StepConfirm, then mark the wizard completed and go to /dashboard.
+ * Failures surface as a toast with the last log lines.
+ */
 async function finish() {
   building.value = true
   buildLogs.value = []

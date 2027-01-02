@@ -1,4 +1,12 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepCloud — wizard step 7 ("Cloud Backup", optional). Toggle plus provider
+  (dropbox / gdrive / onedrive / s3) and bucket/path. Writes RCLONE_ENABLED,
+  RCLONE_PROVIDER and RCLONE_BUCKET into `config`, which StepRcloneAuth reads
+  next. These keys are not in the server's ALLOWED_SETTINGS, so /build does
+  not persist them to the env file.
+  No API calls. Props: config. Emits: update:config, valid (always true).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">

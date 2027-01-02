@@ -1,4 +1,15 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepUsbDetect — wizard step 2. Lets the user pick the printer and scanner
+  to set up:
+    - "Scan USB"      GET /api/v1/system/usb (USB devices + capabilities)
+    - "Scan SANE"     GET /api/v1/wizard/scan-devices (scanimage -L)
+    - or a virtual PDF / XPS printer (no hardware).
+  Single matches are auto-selected. Writes USB_VID, USB_PID, DETECTED_MAKE,
+  DETECTED_CAPS, SCANNER_DEVICE and VIRTUAL_PRINTER into `config` (these
+  drive the next step; they are not env settings and /build drops them).
+  Props: config. Emits: update:config, valid (always true — skipping is OK).
+-->
 <template>
   <div class="space-y-5">
     <h3 class="font-semibold text-gray-900">
@@ -258,6 +269,10 @@ const selectedVirtual = ref<'pdf' | 'xps' | null>(null)
 const printers    = computed(() => allUsbDevices.value.filter(d => d.capabilities.print))
 const usbScanners = computed(() => allUsbDevices.value.filter(d => d.capabilities.scan && !d.capabilities.print))
 
+/**
+ * List USB devices (GET /api/v1/system/usb), auto-select a lone printer and
+ * kick off a SANE scan if none has run yet.
+ */
 async function scanUsb() {
   scanningUsb.value = true
   try {
@@ -275,6 +290,7 @@ async function scanUsb() {
   }
 }
 
+/** List SANE scanners (GET /api/v1/wizard/scan-devices); auto-select a lone one. */
 async function scanScanners() {
   scanningScanner.value = true
   try {
@@ -300,6 +316,7 @@ function selectScanner(s: SelectedScanner) {
   pushConfig()
 }
 
+/** Select (or, if already selected, deselect) a virtual printer; replaces any USB printer choice. */
 function selectVirtual(id: 'pdf' | 'xps') {
   // Toggle off if already selected
   if (selectedVirtual.value === id) {
@@ -313,6 +330,10 @@ function selectVirtual(id: 'pdf' | 'xps') {
   pushConfig()
 }
 
+/**
+ * Rebuild the device keys in `config` from the current selections and emit
+ * it (plus valid=true).
+ */
 function pushConfig() {
   const patch: Record<string, string> = { ...props.config }
 
@@ -330,6 +351,7 @@ function pushConfig() {
   emit('valid', true)
 }
 
+/** Fill USB_VID/USB_PID/DETECTED_MAKE/DETECTED_CAPS (or VIRTUAL_PRINTER) from the printer choice. */
 function applyPrinterPatch(patch: Record<string, string>) {
   if (selectedVirtual.value) {
     patch.VIRTUAL_PRINTER = selectedVirtual.value
@@ -349,6 +371,7 @@ function applyPrinterPatch(patch: Record<string, string>) {
   ].filter(Boolean).join(',')
 }
 
+/** Set SCANNER_DEVICE; fills make/caps only if the printer choice left them empty. */
 function applyScannerPatch(patch: Record<string, string>) {
   const s = selectedScanner.value
   if (!s) return

@@ -1,11 +1,17 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepNetwork — wizard step 5 ("Network Options"). Only the HTTPS port
+  (NGINX_HTTPS_PORT, default 443) is set here; allowed client networks
+  (ALLOWED_NETWORKS) moved to the next step, StepSecurity.
+  No API calls. Props: config. Emits: update:config, valid (always true).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
       Network Options
     </h3>
     <p class="text-sm text-gray-500">
-      Configure HTTPS port and NFS subnet (optional).
+      Configure the HTTPS port. Allowed client networks are set in the Security step.
     </p>
     <div class="space-y-3">
       <div>
@@ -19,20 +25,6 @@
           type="number"
           min="1024"
           max="65535"
-          class="w-full rounded-xl border-gray-200 text-sm focus:ring-primary-500 focus:border-primary-500"
-          @input="update"
-        />
-      </div>
-      <div>
-        <label
-          for="samba-subnet"
-          class="block text-xs font-medium text-gray-700 mb-1"
-        >NFS Allowed Subnet (CIDR)</label>
-        <input
-          id="samba-subnet"
-          v-model="sambaSubnet"
-          type="text"
-          placeholder="192.168.1.0/24"
           class="w-full rounded-xl border-gray-200 text-sm focus:ring-primary-500 focus:border-primary-500"
           @input="update"
         />
@@ -51,10 +43,9 @@ const emit  = defineEmits<{
 }>()
 
 const httpsPort   = ref(props.config.NGINX_HTTPS_PORT  || '443')
-const sambaSubnet = ref(props.config.NFS_ALLOWED_SUBNET || '192.168.1.0/24')
 
 function update() {
-  emit('update:config', { ...props.config, NGINX_HTTPS_PORT: httpsPort.value, NFS_ALLOWED_SUBNET: sambaSubnet.value })
+  emit('update:config', { ...props.config, NGINX_HTTPS_PORT: httpsPort.value })
   emit('valid', true)
 }
 onMounted(update)

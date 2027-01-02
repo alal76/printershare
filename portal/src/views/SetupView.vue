@@ -1,4 +1,14 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  SetupView — route `/setup` ("Drivers & setup"). Per-OS instructions for
+  adding the shared printers/scanners on a client: copyable IPP URLs,
+  one-click installer downloads (install.sh / .ps1 / .bat), PPD download,
+  vendor driver links and admin-supplied driver files.
+  API: GET /api/v1/setup (plus download links under
+  /api/v1/setup/printers/:queue/...).
+  When PORTAL_PUBLIC_SETUP=true, signed-out visitors can open it too; they
+  get a bare page without the AppShell nav (`guest` mode).
+-->
 <template>
   <component
     :is="guest ? 'div' : AppShell"
@@ -327,6 +337,7 @@ onMounted(async () => {
   }
 })
 
+/** PowerShell one-liner that downloads and runs the queue's install.ps1. */
 function winOneLiner(p: SetupPrinter): string {
   return `powershell -NoProfile -ExecutionPolicy Bypass -Command "iwr -UseBasicParsing '${p.urls.installPs1}' -OutFile $env:TEMP\\ps-setup.ps1; & $env:TEMP\\ps-setup.ps1"`
 }
@@ -335,6 +346,7 @@ function localDriversFor(p: SetupPrinter): string[] {
   return p.localDrivers[os.value] ?? []
 }
 
+/** Download URL for an admin-supplied driver file for the selected OS. */
 function driverFileUrl(queue: string, file: string): string {
   return `/api/v1/setup/printers/${encodeURIComponent(queue)}/drivers/${os.value}/${encodeURIComponent(file)}`
 }

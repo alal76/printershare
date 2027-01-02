@@ -3,6 +3,17 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
+/**
+ * SPA routes (HTML5 history mode; Express serves index.html for unknown
+ * paths). Route meta flags:
+ *   - plain: true              render without the AppShell nav chrome
+ *   - public: true             reachable without a session (login page)
+ *   - publicIfSetupOpen: true  public only when the server reports
+ *                              PORTAL_PUBLIC_SETUP=true (Drivers & setup)
+ *   - title                    page title shown in the shell header
+ * Views are lazy-loaded (one chunk per page).
+ */
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -65,6 +76,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Settings' },
   },
   {
+    // Re-run the wizard's Security step (Settings → Security).
+    path: '/settings/security',
+    component: () => import('@/views/SecurityView.vue'),
+    meta: { title: 'Security setup' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/dashboard',
   },
@@ -75,6 +92,16 @@ export const router = createRouter({
   routes,
 })
 
+/**
+ * Global auth guard. Loads auth state once (`GET /api/v1/auth/config` +
+ * `/me`), then:
+ *   - auth disabled → everything allowed (/login bounces to /dashboard);
+ *   - not signed in → non-public routes redirect to /login?next=<path>;
+ *   - signed in → /login bounces to /dashboard, and a pending forced
+ *     password change pins the user to /change-password.
+ * The server enforces auth on every API call regardless (app.js), so this
+ * guard is UX only.
+ */
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (!auth.initialized) {

@@ -2,15 +2,34 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+/**
+ * Auth store: mirrors the server's session state for the router guard and
+ * the shell (user menu / logout).
+ *
+ * Endpoints: GET /api/v1/auth/config, GET /api/v1/auth/me,
+ * POST /api/v1/auth/login, POST /api/v1/auth/logout. The session itself is
+ * the HttpOnly `ps_session` cookie set by the server — nothing
+ * token-related is stored client-side.
+ */
+
 export const useAuthStore = defineStore('auth', () => {
   const authEnabled = ref(false)
   const authenticated = ref(false)
   const user = ref('')
   const initialized = ref(false)
+  /**
+   * Set from the login response only (GET /me doesn't report it), so it is
+   * lost on a full page reload.
+   */
   const mustChangePassword = ref(false)
   /** PORTAL_PUBLIC_SETUP=true: the Drivers & setup page is open to LAN guests. */
   const publicSetup = ref(false)
 
+  /**
+   * Re-read auth config and session status from the server. Network errors
+   * are treated as "auth off"; a non-OK /me (401) means signed out when
+   * auth is on. Always sets `initialized`.
+   */
   async function refresh() {
     try {
       const cfg = await fetch('/api/v1/auth/config')
@@ -42,6 +61,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * Sign in (server sets the session cookie), then refresh state.
+   * @throws Error with the server's message on 401/429/other failures
+   */
   async function login(username: string, password: string) {
     const res = await fetch('/api/v1/auth/login', {
       method: 'POST',
@@ -57,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
     await refresh()
   }
 
+  /** Clear the session cookie server-side and reset local state. */
   async function logout() {
     await fetch('/api/v1/auth/logout', { method: 'POST' })
     authenticated.value = false

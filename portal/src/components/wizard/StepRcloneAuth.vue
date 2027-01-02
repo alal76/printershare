@@ -1,4 +1,13 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepRcloneAuth — wizard step 8 ("Authenticate Cloud"). Shown as a no-op
+  when StepCloud left backup disabled. Otherwise takes a pasted rclone OAuth
+  token JSON (from `rclone authorize <type>` on a machine with a browser) or
+  S3 access keys and calls
+    POST /api/v1/wizard/rclone-auth  { provider, token | s3Config }
+  which runs `rclone config create` on the server.
+  Props: config (reads RCLONE_ENABLED / RCLONE_PROVIDER). Emits: valid.
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
@@ -211,6 +220,11 @@ function skip() {
   emit('valid', true)
 }
 
+/**
+ * Create the rclone remote on the server (POST /api/v1/wizard/rclone-auth).
+ * For OAuth providers the pasted token must parse as JSON first. Emits
+ * valid=true on success; shows the server's error otherwise.
+ */
 async function authenticate() {
   busy.value = true
   resultMsg.value = ''

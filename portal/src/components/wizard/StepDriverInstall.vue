@@ -1,4 +1,14 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepDriverInstall — wizard step 3. On mount checks whether drivers for the
+  device chosen in StepUsbDetect are present:
+    GET  /api/v1/wizard/driver-check?vidpid&make&print&scan
+  (virtual printers are always shown as "will install"). "Install" streams
+    POST /api/v1/wizard/driver-install  (SSE: log / error / complete)
+  into a log panel. Also shows a device-quirks note when the catalogue has
+  one. Props: config. Emits: valid (true when nothing is missing, after a
+  successful install, or when the user skips).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
@@ -170,6 +180,7 @@ function rowBorder(row: CheckRow) {
   }[row.state]
 }
 
+/** Virtual printers: show the packages that will be installed (no server check). */
 function checkVirtualDriver() {
   const label = make.value === 'Virtual-PDF' ? 'PDF printer (printer-driver-cups-pdf)' : 'XPS printer (ghostscript)'
   const pkgs  = make.value === 'Virtual-PDF' ? 'printer-driver-cups-pdf' : 'printer-driver-cups-pdf, ghostscript'
@@ -187,6 +198,10 @@ function applyQuirksNote(q?: { matched?: string, name?: string, notes?: string }
   quirksNote.value = q.name ? `${q.name} — ${q.notes}` : q.notes
 }
 
+/**
+ * Ask the server whether print/scan drivers are present
+ * (GET /api/v1/wizard/driver-check) and fill the check rows.
+ */
 async function checkPhysicalDrivers() {
   if (wantPrint.value) checkRows.value.push({ type: 'print', label: 'Print driver', state: 'pending', detail: '' })
   if (wantScan.value)  checkRows.value.push({ type: 'scan',  label: 'Scan driver',  state: 'pending', detail: '' })
@@ -221,6 +236,7 @@ async function checkPhysicalDrivers() {
   }
 }
 
+/** Entry point on mount: nothing selected → valid; virtual vs. physical check otherwise. */
 async function checkDrivers() {
   if (!hasDevice.value) { emit('valid', true); return }
   checking.value = true
@@ -236,6 +252,7 @@ function updateRow(type: 'print' | 'scan', result?: DriverResult | null) {
   row.detail = result.detail
 }
 
+/** Start the streamed driver install (POST /api/v1/wizard/driver-install). */
 async function installDrivers() {
   installing.value   = true
   installError.value = ''
@@ -258,6 +275,7 @@ async function installDrivers() {
   installing.value = false
 }
 
+/** Read the SSE body to the end, feeding each frame to processSeePart(). */
 async function consumeSseStream(body: ReadableStream<Uint8Array>) {
   const reader  = body.getReader()
   const decoder = new TextDecoder()
@@ -275,6 +293,7 @@ async function consumeSseStream(body: ReadableStream<Uint8Array>) {
   }
 }
 
+/** Handle one SSE frame: append logs, record an error, or finish on `complete`. */
 function processSeePart(part: string) {
   for (const line of part.split('\n')) {
     if (!line.startsWith('data:')) continue

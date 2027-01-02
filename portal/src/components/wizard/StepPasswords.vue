@@ -1,4 +1,11 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepPasswords — wizard step 4. Collects SAMBA_PASS (with a strength bar)
+  and PORTAL_SECRET (session-token HMAC key; a random 64-hex-char value is
+  generated on mount if empty). The portal admin password itself is set in
+  the Security step. No API calls; values reach the env file via /build.
+  Props: config. Emits: update:config, valid (Samba ≥ 4 chars, secret ≥ 8).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
@@ -89,6 +96,7 @@ const strength = computed(() => {
 const strengthLabel = computed(() => ['', 'Weak', 'Fair', 'Good', 'Strong'][strength.value])
 const strengthBar   = computed(() => ['', 'bg-red-400', 'bg-yellow-400', 'bg-blue-400', 'bg-green-500'][strength.value])
 
+/** Fill PORTAL_SECRET with 32 random bytes (hex) from the Web Crypto API. */
 function generateSecret() {
   const arr = new Uint8Array(32)
   crypto.getRandomValues(arr)

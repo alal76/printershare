@@ -1,4 +1,10 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepRemote — wizard step 9 ("Remote Access", optional). Tailscale toggle
+  and auth key: writes TAILSCALE_AUTH_KEY and COMPOSE_PROFILES ("remote" when
+  enabled, used by the Docker Compose setup) into `config`.
+  No API calls. Props: config. Emits: update:config, valid (always true).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">

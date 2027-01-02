@@ -1,4 +1,12 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepPrereqs — wizard step 1. Runs environment checks on mount:
+    - GET /api/v1/health          portal reachable, CUPS + scanservjs status
+    - GET /api/v1/wizard/prereqs  platform runtime (docker compose, or
+                                  systemd + cups in native mode) and rclone
+  Emits `valid(false)` if any check other than rclone fails (rclone is only
+  needed for cloud backup, so it warns without blocking).
+-->
 <template>
   <div class="space-y-3">
     <h3 class="font-semibold text-gray-900">
@@ -116,6 +124,7 @@ onMounted(async () => {
   emit('valid', !blockingError)
 })
 
+/** Set the state + detail text of the check with the given id. */
 function updateCheck(id: string, state: CheckState, detail: string) {
   const c = checks.value.find(x => x.id === id)
   if (c) { c.state = state; c.detail = detail }

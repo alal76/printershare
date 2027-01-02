@@ -1,4 +1,11 @@
 <!-- Beta test version v1.3.0 -->
+<!--
+  StepConfirm — last wizard step ("Review & Build"). Lists the collected
+  config (secrets masked) and, once WizardShell starts the build, shows the
+  streamed build log (auto-scrolls). The Launch button and the
+  POST /api/v1/wizard/build call live in WizardShell.
+  Props: config, buildLogs. Emits: valid (true on mount).
+-->
 <template>
   <div class="space-y-4">
     <h3 class="font-semibold text-gray-900">
@@ -56,7 +63,7 @@ watch(buildLogs, async () => {
   }
 }, { deep: true })
 
-const REDACT = new Set(['SAMBA_PASS', 'PORTAL_SECRET', 'TAILSCALE_AUTH_KEY'])
+const REDACT = new Set(['SAMBA_PASS', 'PORTAL_SECRET', 'PORTAL_PASS', 'PRINT_PASS', 'CUPS_ADMIN_PASS', 'TAILSCALE_AUTH_KEY'])
 
 const displayConfig = computed(() => {
   const out: Record<string, string> = {}
